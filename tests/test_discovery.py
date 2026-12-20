@@ -174,3 +174,79 @@ def test_application_label_comes_from_the_section_not_the_booklet_heading():
 
     assert payload["applications"][0]["label"] == "Aplicação regular"
     assert {f["application_label"] for f in payload["files"]} == {"Aplicação regular"}
+
+
+def test_2025_belem_section_is_its_own_application_despite_regular_booklet_headings():
+    """The booklets under "Aplicação BELÉM, ANANINDEUA E MARITUBA" end in "– Aplicação Regular"."""
+    html = """
+    <div id="content-core">
+      <h2>Aplicação regular</h2>
+      <p class="callout">1º Dia – Caderno 1 – Azul – Aplicação Regular</p>
+      <ul><li><a href="/2025/2025_PV_impresso_D1_CD1.pdf">Prova</a></li></ul>
+      <h3>Aplicação BELÉM, ANANINDEUA E MARITUBA</h3>
+      <p class="callout">1º Dia – Caderno 1 – Azul – Aplicação Regular</p>
+      <ul><li><a href="/2025/2025_PV_impresso_D3_CD1.pdf">Prova</a></li></ul>
+      <h3>Reaplicação</h3>
+      <p class="callout">1º Dia – Caderno 1 – Azul – Reaplicação</p>
+      <ul><li><a href="/2025/2025_PV_impresso_D5_CD1.pdf">Prova</a></li></ul>
+    </div>
+    """
+    payload = parse_year_page(2025, html)
+
+    keys = {app["slug"]: [b["stable_key"] for b in app["booklets"]] for app in payload["applications"]}
+    assert keys == {
+        "regular": ["ENEM-2025-REGULAR-D1-CD1-AZUL"],
+        "belem_ananindeua_e_marituba": ["ENEM-2025-BELEM_ANANINDEUA_E_MARITUBA-D1-CD1-AZUL"],
+        "reaplicacao": ["ENEM-2025-REAPLICACAO-D1-CD1-AZUL"],
+    }
+
+
+def test_2014_third_application_is_not_filed_under_ppl():
+    html = """
+    <div id="content-core">
+      <h3>Reaplicação/PPL</h3>
+      <p class="callout">1º Dia – Caderno 3 – Branco – Reaplicação/PPL</p>
+      <ul><li><a href="/2014/2014_PPL_PV_D1_CD3.pdf">Prova</a></li></ul>
+      <h3>Terceira aplicação</h3>
+      <p class="callout">1º Dia – Caderno 3 – Branco – Terceira aplicação</p>
+      <ul><li><a href="/2014/2014_PV_terceira_aplicacao_D1_CD3.pdf">Prova</a></li></ul>
+    </div>
+    """
+    payload = parse_year_page(2014, html)
+
+    assert [(app["slug"], app["booklets"][0]["stable_key"]) for app in payload["applications"]] == [
+        ("reaplicacao_ppl", "ENEM-2014-REAPLICACAO_PPL-D1-CD3-BRANCO"),
+        ("terceira_aplicacao", "ENEM-2014-TERCEIRA_APLICACAO-D1-CD3-BRANCO"),
+    ]
+
+
+def test_an_unknown_application_section_becomes_its_own_application_with_a_warning(capsys):
+    html = """
+    <div id="content-core">
+      <h2>Aplicação regular</h2>
+      <p class="callout">1º Dia – Caderno 1 – Azul – Aplicação Regular</p>
+      <ul><li><a href="/2030/PV_D1_CD1.pdf">Prova</a></li></ul>
+      <h3>Aplicação Porto Alegre e Canoas</h3>
+      <p class="callout">1º Dia – Caderno 1 – Azul – Aplicação Regular</p>
+      <ul><li><a href="/2030/PV_D3_CD1.pdf">Prova</a></li></ul>
+    </div>
+    """
+    payload = parse_year_page(2030, html)
+
+    assert [app["slug"] for app in payload["applications"]] == ["regular", "porto_alegre_e_canoas"]
+    assert payload["applications"][1]["label"] == "Aplicação Porto Alegre e Canoas"
+    assert "porto_alegre_e_canoas" in capsys.readouterr().err
+
+
+def test_a_paragraph_that_mentions_an_application_does_not_open_a_section():
+    html = """
+    <div id="content-core">
+      <h2>Aplicação regular</h2>
+      <p>Aplicação das provas nos dias 9 e 16 de novembro.</p>
+      <p class="callout">1º Dia – Caderno 1 – Azul – Aplicação Regular</p>
+      <ul><li><a href="/2030/PV_D1_CD1.pdf">Prova</a></li></ul>
+    </div>
+    """
+    payload = parse_year_page(2030, html)
+
+    assert [app["slug"] for app in payload["applications"]] == ["regular"]

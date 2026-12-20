@@ -14,6 +14,7 @@ from app.database.session import get_db
 from app.models.entities import (
     AnswerKey,
     Area,
+    Exam,
     Question,
     QuestionAttempt,
     QuestionOccurrence,
@@ -155,6 +156,16 @@ def facets(filters: QuestionFilters = Depends(filter_params), db: Session = Depe
             applications=bucket(
                 Question.application,
                 {
+                    # An application the page names in its own section heading
+                    # ("Aplicação BELÉM, ANANINDEUA E MARITUBA") keeps the label
+                    # its exam was catalogued with.
+                    **dict(
+                        db.execute(
+                            select(Exam.application, Exam.application_label).where(
+                                Exam.application_label.is_not(None)
+                            )
+                        ).all()
+                    ),
                     "regular": "Aplicação regular",
                     "ppl": "Pessoas privadas de liberdade (PPL)",
                     "reaplicacao": "Reaplicação",

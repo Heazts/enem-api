@@ -445,7 +445,23 @@ caíam na seção anterior, `regular`, com chaves derivadas do nome do arquivo
 Agora eles são `segunda_aplicacao`. A marca só separa uma aplicação da regular: dentro de outra seção
 (o caderno superampliado de 2019 marcado "2ª Aplicação" na Reaplicação/PPL), vale a seção.
 
-Reimportar com o nome novo e podar o velho trocaria o id das 185 questões. Por isso
+O mesmo erro escondia mais duas aplicações, e a causa era a mesma: um cabeçalho de seção que
+nenhum padrão reconhecia era ignorado em silêncio, e os cadernos dele herdavam a seção anterior.
+
+- **2014, "Terceira aplicação"** (cadernos 3 e 6): ia para a Reaplicação/PPL.
+- **2025, "Aplicação BELÉM, ANANINDEUA E MARITUBA"** (dez cadernos, provas em outras datas por
+  causa da COP30): ia para a aplicação regular. Os cabeçalhos dos cadernos dessa seção terminam em
+  "– Aplicação Regular", que é um modelo de texto da página; marcas genéricas assim ("Aplicação
+  Regular", "2ª aplicação") só separam um caderno da aplicação regular, e dentro de outra seção vale
+  a seção.
+
+As duas agora têm padrão próprio (`terceira_aplicacao`, `belem_ananindeua_e_marituba`). E um
+cabeçalho de seção (h2/h3/h4) que menciona "aplicação" e não casa com nada deixa de ser ignorado:
+vira uma aplicação própria, com identificador derivado do texto, e a descoberta avisa no stderr.
+Para verificar a mudança, a descoberta antiga e a nova rodaram sobre as mesmas 29 páginas: só 2014
+e 2025 mudaram.
+
+Reimportar com o nome novo e podar o velho trocaria o id dessas questões (185 em 2016, 185 em 2014, 198 em 2025). Por isso
 `rekey-booklets` casa o caderno do banco com o do catálogo pelo **PDF da prova**, move o caderno para
 a chave e a aplicação catalogadas (criando o exame, se preciso) e muda `application` das questões
 **mantendo os ids**, com uma entrada de auditoria por caderno. Não aplica nada se a mudança fundiria

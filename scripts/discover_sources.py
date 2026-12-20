@@ -39,6 +39,11 @@ APPLICATION_PATTERNS = (
     # for candidates whose venues were occupied. Without the numeral form those
     # eight booklets fell into the preceding "Aplicação regular" section.
     ("segunda_aplicacao", re.compile(r"segunda\s+aplica[cç][aã]o|\b2\s*[ªºa°]\.?\s*aplica[cç][aã]o", re.I)),
+    # 2014 holds a third application after the Reaplicação/PPL; its two booklets
+    # were filed under PPL because the heading matched nothing.
+    ("terceira_aplicacao", re.compile(r"terceira\s+aplica[cç][aã]o|\b3\s*[ªºa°]\.?\s*aplica[cç][aã]o", re.I)),
+    # 2025: the Belém metropolitan area sat the exam on other dates (COP30).
+    ("belem_ananindeua_e_marituba", re.compile(r"bel[eé]m\W+ananindeua\W+e\W+marituba", re.I)),
     ("reaplicacao", re.compile(r"reaplica[cç][aã]o", re.I)),
     ("ppl", re.compile(r"\bppl\b", re.I)),
     ("digital", re.compile(r"digital", re.I)),
@@ -54,7 +59,21 @@ APPLICATION_LABELS = {
     "reaplicacao": "Reaplicação",
     "ppl": "PPL",
     "digital": "Aplicação digital",
+    "terceira_aplicacao": "Terceira aplicação",
+    "belem_ananindeua_e_marituba": "Aplicação Belém, Ananindeua e Marituba",
 }
+# Booklet headings follow a template that ends in "– Aplicação Regular" even
+# inside another application's section (2025's Belém, Ananindeua e Marituba
+# booklets), and 2019 marks a Reaplicação/PPL booklet "2ª Aplicação". These
+# markers only tell a booklet apart from the regular application, so inside any
+# other section the section decides.
+GENERIC_BOOKLET_MARKERS = {"regular", "segunda_aplicacao"}
+# A section heading that names an application no pattern above knows. Ignoring
+# one filed its booklets under the previous section - 2014's "Terceira
+# aplicação" under PPL, 2025's Belém application under regular - so an unknown
+# one becomes an application of its own, named after the heading, with a warning.
+OTHER_APPLICATION_HEADING_RE = re.compile(r"\b(?:re)?aplica[cç](?:[aã]o|[oõ]es)\b", re.I)
+OTHER_APPLICATION_HEADING_MAX_CHARS = 80
 
 
 def clean_catalog_text(value: str) -> str:
@@ -106,6 +125,19 @@ def application_from_heading(text: str) -> tuple[str, str] | None:
         if pattern.search(text):
             return slug, text.strip()
     return None
+
+
+def other_application_from_section(text: str) -> tuple[str, str] | None:
+    """An application named by a section heading that no known pattern covers."""
+    text = text.strip()
+    if len(text) > OTHER_APPLICATION_HEADING_MAX_CHARS or not OTHER_APPLICATION_HEADING_RE.search(text):
+        return None
+    slug = re.sub(r"^aplicac(?:ao|oes)_", "", slugify(text))
+    if not slug:
+        return None
+    print(f"aviso: seção de aplicação não reconhecida tratada como aplicação própria: {text!r} -> {slug}",
+          file=sys.stderr)
+    return slug, text
 
 
 def filename_from_url(url: str) -> str:
@@ -190,6 +222,8 @@ def parse_year_page(year: int, html: str) -> dict:
         application = application_from_heading(heading_text)
         booklet_match = BOOKLET_RE.search(heading_text)
         legacy_match = None if booklet_match else LEGACY_BOOKLET_RE.match(heading_text)
+        if not booklet_match and not legacy_match and application is None and heading.name in {"h2", "h3", "h4"}:
+            application = other_application_from_section(heading_text)
         if application and not booklet_match and not legacy_match:
             current_application = application
         if not booklet_match and not legacy_match:
@@ -205,10 +239,7 @@ def parse_year_page(year: int, html: str) -> dict:
             booklet_number = 1
             color_label = legacy_match.group("color").strip()
         color = slugify(re.split(r"\(", color_label, maxsplit=1)[0])
-        if application and application[0] == "segunda_aplicacao" and current_application[0] != "regular":
-            # Inside another application's section (2019 Reaplicação/PPL has a
-            # superampliada booklet marked "2ª Aplicação") the section decides:
-            # the marker only separates a second application from the regular one.
+        if application and application[0] in GENERIC_BOOKLET_MARKERS and current_application[0] != "regular":
             application = None
         if application is None or application[0] == current_application[0]:
             application_slug, application_label = current_application

@@ -506,3 +506,24 @@ def test_cancelled_question_never_returns_a_correct_answer(client, seeded, clean
 
     assert body["cancelled"] is True
     assert body["correct_answer"] is None
+
+
+def test_facets_label_an_application_named_only_by_its_exam(client, seeded, clean_db):
+    from app.models.entities import Exam
+
+    question = seeded["questions"][2]
+    question.application = "belem_ananindeua_e_marituba"
+    clean_db.add(
+        Exam(
+            year=2024,
+            application="belem_ananindeua_e_marituba",
+            application_label="Aplicação BELÉM, ANANINDEUA E MARITUBA",
+        )
+    )
+    clean_db.commit()
+
+    facets = client.get("/api/v1/questions/facets").json()["data"]
+
+    labels = {f["key"]: f["label"] for f in facets["applications"]}
+    assert labels["belem_ananindeua_e_marituba"] == "Aplicação BELÉM, ANANINDEUA E MARITUBA"
+    assert labels["regular"] == "Aplicação regular"
