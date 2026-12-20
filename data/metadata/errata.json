@@ -1,0 +1,97 @@
+{
+  "schema_version": "1.0",
+  "description": "Corrections to links the INEP year pages publish under the wrong booklet. Each entry applies only while the page still publishes `published_url` for that booklet; the replacement is a file on the official INEP host whose SHA-256 is pinned and whose content was checked against the official keys of the other colours.",
+  "entries": [
+    {
+      "year": 2012,
+      "stable_key": "ENEM-2012-REGULAR-D2-CD6-CINZA",
+      "kind": "gabarito",
+      "published_url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2011/06_CINZA_GABARITO.pdf",
+      "corrected_url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2012/dia2_cinza.pdf",
+      "sha256": "0d7dcff3801d7a733cc88894ca56efcb5e9797d5c2e3f71ed2e95a1ede420cf0",
+      "reason": "The 2012 page links the 2011 grey answer key (path gabaritos/2011/) under the 2012 day-2 grey booklet.",
+      "evidence": {
+        "method": "cross-colour agreement",
+        "agreements": 279,
+        "disagreements": 0,
+        "checked_at": "2026-12-20"
+      }
+    },
+    {
+      "year": 2015,
+      "stable_key": "ENEM-2015-REAPLICACAO_PPL-D2-CD13-CINZA",
+      "kind": "gabarito",
+      "published_url": "https://download.inep.gov.br/educacao_basica/enem/ppl/2015/GAB_ENEM2015_2aAPLICACAO_DIA1_CADERNO_12.pdf",
+      "corrected_url": "https://download.inep.gov.br/educacao_basica/enem/ppl/2015/GAB_ENEM2015_2aAPLICACAO_DIA2_CADERNO_13.pdf",
+      "sha256": "a80f21080fd42294629835611a2a8d837ed19b8501f57bda9b0e855e365b647c",
+      "reason": "The 2015 page links the day-1 booklet 12 key under the day-2 booklet 13; booklet 13's own key is linked under booklet 14 instead.",
+      "evidence": {
+        "method": "cross-colour agreement",
+        "agreements": 85,
+        "disagreements": 0,
+        "checked_at": "2026-12-20",
+        "note": "Compared with booklets 15 and 16 only: booklet 14's stored letters had been read from this same file at booklet 14's numbers."
+      }
+    },
+    {
+      "year": 2015,
+      "stable_key": "ENEM-2015-REAPLICACAO_PPL-D2-CD14-CINZA",
+      "kind": "gabarito",
+      "published_url": "https://download.inep.gov.br/educacao_basica/enem/ppl/2015/GAB_ENEM2015_2aAPLICACAO_DIA2_CADERNO_13.pdf",
+      "corrected_url": "https://download.inep.gov.br/educacao_basica/enem/ppl/2015/GAB_ENEM2015_2aAPLICACAO_DIA2_CADERNO_14.pdf",
+      "sha256": "3d766b37dce084f5232160df7b0e67e711667a5b2e13e7d918e169df3faadcb3",
+      "reason": "The 2015 page links the booklet 13 key under booklet 14; booklet 14's own key is not linked.",
+      "evidence": {
+        "method": "cross-colour agreement",
+        "agreements": 89,
+        "disagreements": 0,
+        "checked_at": "2026-12-20"
+      }
+    },
+    {
+      "year": 2016,
+      "stable_key": "ENEM-2016-REAPLICACAO_PPL-D1-CD11-BRANCO",
+      "kind": "gabarito",
+      "published_url": "https://download.inep.gov.br/educacao_basica/enem/ppl/2016/gabarito_caderno_branco_10_2016.pdf",
+      "corrected_url": "https://download.inep.gov.br/educacao_basica/enem/ppl/2016/gabarito_caderno_branco_11_2016.pdf",
+      "sha256": "0952d7209d8169027fd80d6798c8089af1bdbd81f00ec4eb3b5ead9013712807",
+      "reason": "The 2016 page links the booklet 10 answer key under booklet 11 as well; booklet 11's own key is not linked.",
+      "evidence": {
+        "method": "cross-colour agreement",
+        "agreements": 264,
+        "disagreements": 0,
+        "checked_at": "2026-12-20"
+      }
+    },
+    {
+      "year": 2016,
+      "stable_key": "ENEM-2016-REGULAR-D1-CD1-AZUL-_CN_2016_REG",
+      "kind": "gabarito",
+      "published_url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_2_08_ROSA.pdf",
+      "corrected_url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_1_01_AZUL_2.pdf",
+      "sha256": "b1576b705930744712e58aae7890a7792c8f99ff3bd3226296c5f8e277680954",
+      "reason": "The 2016 page links the regular day-2 pink key under the second application's day-1 blue booklet; the file's own header reads '2016 1º DIA CADERNO 1 - AZUL'.",
+      "evidence": {
+        "method": "cross-colour agreement",
+        "agreements": 267,
+        "disagreements": 0,
+        "checked_at": "2026-12-20"
+      }
+    },
+    {
+      "year": 2018,
+      "stable_key": "ENEM-2018-REGULAR-D2-CD6-CINZA",
+      "kind": "gabarito",
+      "published_url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2018/GAB_ENEM_2018_DIA_2_AMARELO.pdf",
+      "corrected_url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2018/GAB_ENEM_2018_DIA_2_CINZA.pdf",
+      "sha256": "7f6bfd8b6e991ed0685c0fececfdb0285ef3bd5e46e5da698b149aa1620ead1b",
+      "reason": "The 2018 page links the day-2 yellow answer key under the day-2 grey booklet; the grey key is not linked.",
+      "evidence": {
+        "method": "cross-colour agreement",
+        "agreements": 231,
+        "disagreements": 0,
+        "checked_at": "2026-12-20"
+      }
+    }
+  ]
+}

@@ -1,0 +1,509 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>ENEM API — console de teste</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #eef1f6; --panel: #ffffff; --ink: #131a26; --muted: #5d6b82;
+    --line: #d3dbe7; --accent: #1c5bd7; --accent-soft: #e8f0ff;
+    --ok: #17794a; --ok-bg: #e4f6ec; --fail: #b3261e; --fail-bg: #fdeceb;
+    --warn: #8a5a00; --warn-bg: #fdf3e0;
+    --mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0e1420; --panel: #161d2b; --ink: #e7ecf5; --muted: #94a2ba;
+      --line: #2a3547; --accent: #6d9dfb; --accent-soft: #1b2942;
+      --ok: #62d29a; --ok-bg: #10291f; --fail: #ff8b82; --fail-bg: #2e1614;
+      --warn: #e3b45f; --warn-bg: #2b2110;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 20px 16px 56px; }
+
+  header.top { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; }
+  header.top h1 { margin: 0 0 3px; font-size: 1.32rem; letter-spacing: -.01em; }
+  header.top p { margin: 0; color: var(--muted); font-size: .87rem; }
+  .conf { display: grid; grid-template-columns: 2fr 1.4fr auto; gap: 9px; margin-top: 14px; }
+  @media (max-width: 700px) { .conf { grid-template-columns: 1fr; } }
+  label.field { display: block; }
+  label.field span { display: block; font-size: .72rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin-bottom: 4px; }
+  input, select, textarea, button { font: inherit; border-radius: 9px; border: 1px solid var(--line); padding: 8px 10px; background: var(--panel); color: var(--ink); width: 100%; }
+  textarea { font-family: var(--mono); font-size: .82rem; min-height: 96px; resize: vertical; }
+  button { cursor: pointer; font-weight: 620; }
+  button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+  button.primary:disabled { opacity: .5; cursor: progress; }
+  .conf button { align-self: end; }
+
+  .pill { display: inline-flex; align-items: center; gap: 6px; font-size: .78rem; font-weight: 650; padding: 3px 9px; border-radius: 999px; white-space: nowrap; }
+  .pill.ok { background: var(--ok-bg); color: var(--ok); }
+  .pill.fail { background: var(--fail-bg); color: var(--fail); }
+  .pill.warn { background: var(--warn-bg); color: var(--warn); }
+  .pill.idle { background: var(--accent-soft); color: var(--accent); }
+
+  nav.tabs { display: flex; gap: 5px; margin: 18px 0 12px; }
+  nav.tabs button { width: auto; padding: 8px 15px; background: transparent; border-color: transparent; color: var(--muted); }
+  nav.tabs button[aria-selected="true"] { background: var(--panel); border-color: var(--line); color: var(--ink); }
+
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+  .panel h2 { margin: 0 0 4px; font-size: 1.02rem; }
+  .panel .hint { margin: 0 0 16px; color: var(--muted); font-size: .85rem; line-height: 1.5; }
+
+  .runbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 14px; }
+  .runbar button { width: auto; padding: 9px 17px; }
+  .tally { display: flex; gap: 7px; }
+
+  table { width: 100%; border-collapse: collapse; font-size: .855rem; }
+  th { text-align: left; font-size: .71rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 620; padding: 7px 8px; border-bottom: 1px solid var(--line); }
+  td { padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr.row-fail td { background: var(--fail-bg); }
+  td.path { font-family: var(--mono); font-size: .8rem; word-break: break-all; }
+  td.verb { font-family: var(--mono); font-size: .76rem; color: var(--muted); white-space: nowrap; }
+  td.ms { text-align: right; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  td.note { color: var(--muted); font-size: .8rem; }
+  .scroller { overflow-x: auto; }
+
+  /* min-width:0 impede que a resposta larga estique a coluna para fora do painel. */
+  .explorer { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 16px; }
+  .explorer > * { min-width: 0; }
+  @media (max-width: 860px) { .explorer { grid-template-columns: minmax(0, 1fr); } }
+  .eplist { border: 1px solid var(--line); border-radius: 11px; overflow: hidden; max-height: 560px; overflow-y: auto; }
+  .eplist .grp { font-size: .69rem; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 9px 11px 4px; }
+  .eplist button { width: 100%; text-align: left; border: 0; border-radius: 0; background: transparent; padding: 7px 11px; font-size: .82rem; font-weight: 500; display: flex; gap: 7px; }
+  .eplist button:hover { background: var(--accent-soft); }
+  .eplist button[aria-current="true"] { background: var(--accent-soft); color: var(--accent); font-weight: 650; }
+  .eplist .m { font-family: var(--mono); font-size: .68rem; color: var(--muted); min-width: 34px; }
+  .params { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; margin-bottom: 12px; }
+  .reqline { font-family: var(--mono); font-size: .8rem; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 9px 11px; margin-bottom: 12px; word-break: break-all; }
+  .respmeta { display: flex; gap: 8px; align-items: center; margin: 14px 0 8px; flex-wrap: wrap; }
+  pre { margin: 0; background: var(--bg); border: 1px solid var(--line); border-radius: 9px; padding: 12px; overflow: auto; max-height: 420px; font-family: var(--mono); font-size: .8rem; line-height: 1.55; }
+  .k { color: var(--accent); } .s { color: var(--ok); } .n { color: var(--warn); } .b { color: var(--fail); }
+  .note-box { margin-top: 16px; padding: 11px 13px; border-radius: 9px; background: var(--accent-soft); color: var(--ink); font-size: .84rem; line-height: 1.55; }
+  code { font-family: var(--mono); font-size: .93em; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <h1>ENEM API — console de teste</h1>
+    <p>Exercita os endpoints reais da API e confere o status HTTP de cada um, inclusive os casos de erro esperados.</p>
+    <div class="conf">
+      <label class="field"><span>URL base</span><input id="base" value="http://localhost:8000" /></label>
+      <label class="field"><span>X-API-Key (opcional)</span><input id="key" placeholder="necessária só para include_answer" /></label>
+      <button class="primary" id="ping">Testar conexão</button>
+    </div>
+    <p style="margin-top:11px"><span id="conn" class="pill idle">aguardando</span> <span id="keystate" class="pill idle" hidden></span></p>
+  </header>
+
+  <nav class="tabs" role="tablist">
+    <button id="tab-suite" role="tab" aria-selected="true">Suíte automática</button>
+    <button id="tab-exp" role="tab" aria-selected="false">Explorar endpoints</button>
+  </nav>
+
+  <section class="panel" id="view-suite">
+    <h2>Suíte automática</h2>
+    <p class="hint">Percorre todos os recursos da API em sequência e compara o status HTTP recebido com o esperado. Inclui casos negativos — gabarito sem chave deve dar 401, filtro inválido deve dar 422, recurso inexistente deve dar 404 — para que a suíte valide comportamento, e não apenas se o servidor está de pé.</p>
+    <div class="runbar">
+      <button class="primary" id="run">Rodar suíte</button>
+      <div class="tally">
+        <span class="pill ok" id="t-ok">0 ok</span>
+        <span class="pill fail" id="t-fail">0 falhas</span>
+        <span class="pill idle" id="t-ms">—</span>
+      </div>
+    </div>
+    <div class="scroller">
+      <table>
+        <thead><tr><th>Método</th><th>Caminho</th><th>Esperado</th><th>Recebido</th><th>Tempo</th><th>Observação</th></tr></thead>
+        <tbody id="rows"><tr><td colspan="6" class="note">Clique em “Rodar suíte”.</td></tr></tbody>
+      </table>
+    </div>
+    <div class="note-box">A suíte cria uma sessão de estudo real, responde e finaliza. São dados anônimos de estudo gravados no banco local.</div>
+  </section>
+
+  <section class="panel" id="view-exp" hidden>
+    <h2>Explorar endpoints</h2>
+    <p class="hint">Escolha um endpoint, ajuste os parâmetros e inspecione a resposta completa.</p>
+    <div class="explorer">
+      <div class="eplist" id="eplist"></div>
+      <div>
+        <div class="params" id="params"></div>
+        <div id="bodywrap" hidden style="margin-bottom:12px">
+          <label class="field"><span>Corpo JSON</span><textarea id="body"></textarea></label>
+        </div>
+        <div class="reqline" id="reqline">—</div>
+        <button class="primary" id="send" style="width:auto;padding:9px 17px">Enviar requisição</button>
+        <div class="respmeta" id="respmeta" hidden></div>
+        <pre id="resp" hidden></pre>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const V1 = "/api/v1";
+
+/* ---------- catálogo de endpoints ---------- */
+const CATALOG = [
+  { g:"Sistema", m:"GET",  p:"/health" },
+  { g:"Sistema", m:"GET",  p:"/" },
+  { g:"Sistema", m:"GET",  p:V1 },
+  { g:"Sistema", m:"GET",  p:V1+"/estatisticas" },
+
+  { g:"Catálogo", m:"GET", p:V1+"/years",     q:{page:1, limit:10} },
+  { g:"Catálogo", m:"GET", p:V1+"/provas",    q:{ano:"", aplicacao:"", page:1, limit:10} },
+  { g:"Catálogo", m:"GET", p:V1+"/provas/{ano}", path:{ano:2024} },
+  { g:"Catálogo", m:"GET", p:V1+"/provas/{ano}/{aplicacao}", path:{ano:2024, aplicacao:"regular"} },
+  { g:"Catálogo", m:"GET", p:V1+"/gabaritos", q:{ano:"", aplicacao:"", page:1, limit:10} },
+  { g:"Catálogo", m:"GET", p:V1+"/gabaritos/{ano}", path:{ano:2024} },
+
+  { g:"Questões", m:"GET", p:V1+"/questoes", q:{ano:2024, anos:"", ano_inicio:"", ano_fim:"", area:"", disciplina:"", assunto:"", dia:"", caderno:"", aplicacao:"", q:"", order:"id", random:"false", page:1, limit:5} },
+  { g:"Questões", m:"GET", p:V1+"/questoes/random", q:{quantidade:3, ano:"", area:"", disciplina:"", assunto:""} },
+  { g:"Questões", m:"GET", p:V1+"/questoes/{id}", path:{id:"cole-o-id-da-questao"}, q:{include_answer:"false"} },
+  { g:"Questões", m:"GET", p:V1+"/questoes/{ano}/{numero}", path:{ano:2024, numero:1} },
+
+  { g:"Respostas", m:"POST", p:V1+"/respostas/verificar", body:{question_id:"cole-o-id-da-questao", resposta:"C"} },
+  { g:"Respostas", m:"POST", p:V1+"/respostas/verificar-lote", body:{respostas:[{question_id:"cole-o-id-da-questao", resposta:"A"}]} },
+  { g:"Respostas", m:"POST", p:V1+"/questoes/{id}/responder", path:{id:"cole-o-id-da-questao"}, body:{resposta:"C"} },
+
+  { g:"Sessões", m:"POST", p:V1+"/sessoes", body:{tipo:"lista", questoes:["cole-o-id-da-questao"]} },
+  { g:"Sessões", m:"POST", p:V1+"/sessoes/{id}/respostas", path:{id:"cole-o-session_id"}, body:{question_id:"cole-o-id-da-questao", resposta:"C", tempo_gasto:8.5} },
+  { g:"Sessões", m:"POST", p:V1+"/sessoes/{id}/finalizar", path:{id:"cole-o-session_id"} },
+
+  { g:"Simulados", m:"POST", p:V1+"/simulados/gerar", body:{quantidade:5, anos_inicio:null, anos_fim:null, disciplinas:[], assuntos:[]} },
+  { g:"Simulados", m:"POST", p:V1+"/simulados/enem", body:{dia:1, quantidade:5} },
+
+  { g:"Conteúdo", m:"GET", p:V1+"/redacoes" },
+  { g:"Conteúdo", m:"GET", p:V1+"/redacoes/{ano}", path:{ano:2024} },
+  { g:"Conteúdo", m:"GET", p:V1+"/search", q:{q:"brasil", ano:"", area:"", disciplina:"", page:1, limit:5} },
+];
+
+/* ---------- helpers ---------- */
+const baseUrl = () => $("base").value.trim().replace(/\/+$/, "");
+function headers(json, withKey) {
+  const h = {};
+  if (json) h["Content-Type"] = "application/json";
+  const k = $("key").value.trim();
+  if (withKey && k) h["X-API-Key"] = k;
+  return h;
+}
+async function call(method, path, options) {
+  const opts = options || {};
+  const withKey = opts.withKey !== false;
+  const body = opts.body;
+  const t0 = performance.now();
+  try {
+    const res = await fetch(baseUrl() + path, {
+      method: method,
+      headers: headers(body !== undefined, withKey),
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    const text = await res.text();
+    let data = null;
+    try { data = JSON.parse(text); } catch (e) { data = text; }
+    return { status: res.status, ms: Math.round(performance.now() - t0), data: data, netError: null };
+  } catch (err) {
+    return { status: 0, ms: Math.round(performance.now() - t0), data: null, netError: err.message };
+  }
+}
+function escapeHtml(s) {
+  return s.replace(/[&<>]/g, (c) => ({ "&":"&amp;", "<":"&lt;", ">":"&gt;" }[c]));
+}
+function paint(json) {
+  const raw = JSON.stringify(json, null, 2);
+  if (raw === undefined) return "";
+  return escapeHtml(raw)
+    .replace(/"([^"\\]*(?:\\.[^"\\]*)*)"(\s*:)?/g, (m, t, colon) => colon
+      ? '<span class="k">' + m + '</span>'
+      : '<span class="s">' + m + '</span>')
+    .replace(/\b(-?\d+\.?\d*(?:e[+-]?\d+)?)\b/gi, '<span class="n">$1</span>')
+    .replace(/\b(true|false|null)\b/g, '<span class="b">$1</span>');
+}
+
+/* ---------- conexão ---------- */
+async function ping() {
+  const el = $("conn");
+  el.className = "pill idle"; el.textContent = "testando...";
+  const r = await call("GET", "/health", { withKey: false });
+  if (r.netError) {
+    el.className = "pill fail";
+    el.textContent = "sem resposta — " + r.netError + ". Confira se a API está no ar e se " + location.origin + " está em CORS_ORIGINS.";
+  } else if (r.status === 200) {
+    const env = (r.data && r.data.data && r.data.data.environment) || "?";
+    el.className = "pill ok";
+    el.textContent = "conectado · ambiente " + env + " · " + r.ms + " ms";
+    await checarChave();
+  } else {
+    el.className = "pill warn";
+    el.textContent = "respondeu HTTP " + r.status;
+  }
+}
+
+// Verifica a chave contra a própria API, para não descobrir só no meio da suíte.
+async function checarChave() {
+  const el = $("keystate");
+  const key = $("key").value.trim();
+  if (!key) {
+    el.hidden = false;
+    el.className = "pill idle";
+    el.textContent = "sem API Key · o teste de gabarito autenticado será pulado";
+    return;
+  }
+  const seed = await call("GET", V1 + "/questoes?limit=1");
+  const qid = seed.data && seed.data.data && seed.data.data[0] && seed.data.data[0].id;
+  if (!qid) { el.hidden = true; return; }
+  const r = await call("GET", V1 + "/questoes/" + encodeURIComponent(qid) + "?include_answer=true");
+  el.hidden = false;
+  if (r.status === 200) {
+    el.className = "pill ok";
+    el.textContent = "API Key aceita";
+  } else if (r.status === 401) {
+    el.className = "pill fail";
+    el.textContent = "API Key recusada — precisa constar em API_KEYS no .env do servidor";
+  } else {
+    el.className = "pill warn";
+    el.textContent = "resposta inesperada ao validar a chave: HTTP " + r.status;
+  }
+}
+
+/* ---------- suíte ---------- */
+async function runSuite() {
+  const btn = $("run"); btn.disabled = true;
+  const tbody = $("rows"); tbody.innerHTML = "";
+  let ok = 0, fail = 0;
+  const started = performance.now();
+
+  function add(m, p, expect, got, ms, note, passed) {
+    if (passed) { ok++; } else { fail++; }
+    const tr = document.createElement("tr");
+    if (!passed) tr.className = "row-fail";
+    tr.innerHTML =
+      '<td class="verb">' + m + '</td>' +
+      '<td class="path">' + escapeHtml(String(p)) + '</td>' +
+      '<td>' + expect + '</td>' +
+      '<td><span class="pill ' + (passed ? "ok" : "fail") + '">' + got + '</span></td>' +
+      '<td class="ms">' + ms + ' ms</td>' +
+      '<td class="note">' + escapeHtml(String(note)) + '</td>';
+    tbody.appendChild(tr);
+    $("t-ok").textContent = ok + " ok";
+    $("t-fail").textContent = fail + " falhas";
+  }
+  async function step(m, p, expect, note, opts) {
+    const r = await call(m, p, opts);
+    const got = r.netError ? "rede" : r.status;
+    add(m, p, expect, got, r.ms, r.netError ? r.netError : note, r.status === expect);
+    return r;
+  }
+
+  // Descobre um id real para encadear os testes seguintes.
+  const seed = await call("GET", V1 + "/questoes?limit=1");
+  const first = seed.data && seed.data.data && seed.data.data[0];
+  const qid = first && first.id;
+  if (!qid) {
+    add("GET", V1 + "/questoes?limit=1", 200, seed.netError ? "rede" : seed.status, seed.ms,
+        seed.netError || "sem questões no banco — rode scripts/import_catalog.py", false);
+    $("t-ms").textContent = Math.round(performance.now() - started) + " ms no total";
+    btn.disabled = false;
+    return;
+  }
+  add("GET", V1 + "/questoes?limit=1", 200, seed.status, seed.ms, "id de apoio: " + qid, seed.status === 200);
+
+  await step("GET", "/health", 200, "healthcheck");
+  await step("GET", V1, 200, "índice da API");
+  await step("GET", V1 + "/estatisticas", 200, "contagens do banco");
+  await step("GET", V1 + "/years?limit=3", 200, "anos paginados");
+  await step("GET", V1 + "/provas?limit=3", 200, "provas paginadas");
+  await step("GET", V1 + "/provas/2024", 200, "provas de 2024");
+  await step("GET", V1 + "/gabaritos?limit=3", 200, "arquivos de gabarito");
+  await step("GET", V1 + "/questoes?ano=2024&limit=5", 200, "filtro por ano");
+  await step("GET", V1 + "/questoes?order=-number&limit=5", 200, "ordenação decrescente");
+  await step("GET", V1 + "/questoes/random?quantidade=3", 200, "seleção aleatória");
+  await step("GET", V1 + "/redacoes", 200, "temas confirmados");
+  await step("GET", V1 + "/search?q=a&limit=5", 200, "busca unificada");
+
+  // A paginação da busca deve devolver no máximo o limite pedido.
+  const s5 = await call("GET", V1 + "/search?q=a&limit=5");
+  const n5 = (s5.data && s5.data.data && s5.data.data.length) || 0;
+  add("GET", V1 + "/search?q=a&limit=5", "no máx. 5", n5 + " itens", s5.ms,
+      n5 <= 5 ? "a janela respeita o limite" : "devolveu mais itens do que o limite", n5 <= 5);
+
+  const pub = await step("GET", V1 + "/questoes/" + encodeURIComponent(qid), 200, "questão pública");
+  const leaked = !!(pub.data && pub.data.data && ("resposta_correta" in pub.data.data));
+  add("GET", V1 + "/questoes/{id}", "sem gabarito", leaked ? "vazou" : "ok", 0,
+      leaked ? "a consulta pública devolveu resposta_correta" : "consulta pública não expõe o gabarito", !leaked);
+
+  // Casos negativos: a API precisa recusar o que deve recusar.
+  await step("GET", V1 + "/questoes/" + encodeURIComponent(qid) + "?include_answer=true", 401,
+             "gabarito sem chave deve ser recusado", { withKey: false });
+  if ($("key").value.trim()) {
+    const path = V1 + "/questoes/" + encodeURIComponent(qid) + "?include_answer=true";
+    const auth = await call("GET", path);
+    if (auth.status === 401) {
+      // A API recusou a chave. Isso é a API funcionando, não um defeito dela:
+      // o que falhou foi a chave digitada aqui.
+      add("GET", path, "200", "401", auth.ms,
+          "a chave informada foi recusada — confira API_KEYS no .env do servidor", false);
+    } else {
+      const got = auth.data && auth.data.data && auth.data.data.resposta_correta;
+      add("GET", path, "200", auth.status, auth.ms, "gabarito com chave válida", auth.status === 200);
+      add("GET", V1 + "/questoes/{id}?include_answer=true", "resposta_correta", got || "ausente", 0,
+          got ? "gabarito liberado para chamador autenticado" : "chave aceita, mas sem gabarito no corpo", !!got);
+    }
+  }
+  await step("GET", V1 + "/questoes?anos=abc", 422, "filtro inválido deve dar 422");
+  await step("GET", V1 + "/questoes/NAO-EXISTE-000", 404, "id inexistente deve dar 404");
+  await step("GET", V1 + "/provas/1500", 404, "ano sem provas deve dar 404");
+
+  await step("POST", V1 + "/respostas/verificar", 200, "correção stateless",
+             { body: { question_id: qid, resposta: "C" } });
+  await step("POST", V1 + "/respostas/verificar-lote", 200, "correção em lote",
+             { body: { respostas: [{ question_id: qid, resposta: "A" }] } });
+  await step("POST", V1 + "/simulados/gerar", 200, "simulado por filtros", { body: { quantidade: 5 } });
+  await step("POST", V1 + "/simulados/enem", 200, "simulado por dia", { body: { dia: 1, quantidade: 5 } });
+
+  // Fluxo encadeado de sessão.
+  const created = await step("POST", V1 + "/sessoes", 200, "abre sessão anônima",
+                             { body: { tipo: "lista", questoes: [qid] } });
+  const sid = created.data && created.data.data && created.data.data.session_id;
+  if (sid) {
+    await step("POST", V1 + "/sessoes/" + sid + "/respostas", 200, "registra tentativa",
+               { body: { question_id: qid, resposta: "C", tempo_gasto: 5 } });
+    await step("POST", V1 + "/sessoes/" + sid + "/finalizar", 200, "fecha e calcula desempenho");
+    await step("POST", V1 + "/sessoes/" + sid + "/finalizar", 422, "finalizar de novo deve ser recusado");
+  } else {
+    add("POST", V1 + "/sessoes/{id}/...", 200, "pulado", 0, "não obteve session_id", false);
+  }
+  await step("POST", V1 + "/sessoes/nao-existe/finalizar", 404, "sessão inexistente deve dar 404");
+
+  $("t-ms").textContent = Math.round(performance.now() - started) + " ms no total";
+  btn.disabled = false;
+}
+
+/* ---------- explorador ---------- */
+let current = CATALOG[0];
+
+function buildList() {
+  const box = $("eplist");
+  box.innerHTML = "";
+  let group = null;
+  CATALOG.forEach((ep, i) => {
+    if (ep.g !== group) {
+      group = ep.g;
+      const d = document.createElement("div");
+      d.className = "grp";
+      d.textContent = group;
+      box.appendChild(d);
+    }
+    const b = document.createElement("button");
+    // Rotas versionadas aparecem sem o prefixo; as demais mostram o caminho inteiro,
+    // para que "/" e "/api/v1" não fiquem com o mesmo rótulo.
+    const label = ep.p.startsWith(V1) && ep.p.length > V1.length ? ep.p.slice(V1.length) : ep.p;
+    b.innerHTML = '<span class="m">' + ep.m + '</span><span>' + escapeHtml(label) + '</span>';
+    b.setAttribute("aria-current", String(ep === current));
+    b.addEventListener("click", () => { current = CATALOG[i]; buildList(); buildForm(); });
+    box.appendChild(b);
+  });
+}
+
+function buildForm() {
+  const box = $("params");
+  box.innerHTML = "";
+  function mk(name, val, kind) {
+    const l = document.createElement("label");
+    l.className = "field";
+    const sp = document.createElement("span");
+    sp.textContent = (kind === "path" ? "· " : "") + name;
+    l.appendChild(sp);
+    const i = document.createElement("input");
+    i.value = val === null || val === undefined ? "" : String(val);
+    i.dataset.kind = kind;
+    i.dataset.name = name;
+    i.addEventListener("input", preview);
+    l.appendChild(i);
+    box.appendChild(l);
+  }
+  Object.keys(current.path || {}).forEach((k) => mk(k, current.path[k], "path"));
+  Object.keys(current.q || {}).forEach((k) => mk(k, current.q[k], "query"));
+  $("bodywrap").hidden = current.body === undefined;
+  if (current.body !== undefined) $("body").value = JSON.stringify(current.body, null, 2);
+  $("resp").hidden = true;
+  $("respmeta").hidden = true;
+  preview();
+}
+
+function buildPath() {
+  let p = current.p;
+  document.querySelectorAll('#params input[data-kind="path"]').forEach((i) => {
+    p = p.replace("{" + i.dataset.name + "}", encodeURIComponent(i.value.trim()));
+  });
+  const qs = new URLSearchParams();
+  document.querySelectorAll('#params input[data-kind="query"]').forEach((i) => {
+    const v = i.value.trim();
+    if (v !== "") qs.set(i.dataset.name, v);
+  });
+  const s = qs.toString();
+  return p + (s ? "?" + s : "");
+}
+
+function preview() {
+  $("reqline").textContent = current.m + " " + baseUrl() + buildPath();
+}
+
+async function send() {
+  const path = buildPath();
+  let body;
+  if (current.body !== undefined) {
+    try {
+      body = JSON.parse($("body").value);
+    } catch (e) {
+      $("respmeta").hidden = false;
+      $("respmeta").innerHTML = '<span class="pill fail">JSON inválido</span>';
+      $("resp").hidden = false;
+      $("resp").textContent = e.message;
+      return;
+    }
+  }
+  $("respmeta").hidden = false;
+  $("respmeta").innerHTML = '<span class="pill idle">enviando…</span>';
+  const r = await call(current.m, path, { body: body });
+  const cls = r.netError ? "fail" : r.status < 300 ? "ok" : r.status < 500 ? "warn" : "fail";
+  $("respmeta").innerHTML =
+    '<span class="pill ' + cls + '">' + (r.netError ? "erro de rede" : "HTTP " + r.status) + '</span>' +
+    '<span class="pill idle">' + r.ms + ' ms</span>';
+  $("resp").hidden = false;
+  if (r.netError) {
+    $("resp").textContent = r.netError;
+  } else {
+    $("resp").innerHTML = paint(r.data);
+  }
+}
+
+/* ---------- abas ---------- */
+function tab(which) {
+  const suite = which === "suite";
+  $("tab-suite").setAttribute("aria-selected", String(suite));
+  $("tab-exp").setAttribute("aria-selected", String(!suite));
+  $("view-suite").hidden = !suite;
+  $("view-exp").hidden = suite;
+}
+$("tab-suite").addEventListener("click", () => tab("suite"));
+$("tab-exp").addEventListener("click", () => tab("exp"));
+$("ping").addEventListener("click", ping);
+$("run").addEventListener("click", runSuite);
+$("send").addEventListener("click", send);
+$("base").addEventListener("input", preview);
+$("key").addEventListener("change", checarChave);
+
+buildList();
+buildForm();
+ping();
+</script>
+</body>
+</html>

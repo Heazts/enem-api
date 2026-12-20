@@ -1,0 +1,32 @@
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.venv/
+venv/
+.env
+*.db
+*.sqlite
+*.sqlite3
+.DS_Store
+
+# PDFs e downloads são obtidos sob demanda a partir das fontes oficiais.
+data/raw/*
+!data/raw/.gitkeep
+
+# Saídas locais de processamento
+*.log
+*.db-shm
+*.db-wal
+*.db.backup*
+data/assets/
+data/backups/
+data/cache/
+tmp/
+coverage.xml
+htmlcov/
+
+# Segredos e arquivos de IDE
+.vscode/
+.idea/

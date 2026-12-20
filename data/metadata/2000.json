@@ -1,0 +1,63 @@
+{
+  "schema_version": "1.0",
+  "year": 2000,
+  "format_version": "legacy",
+  "source_page_url": "https://www.gov.br/inep/pt-br/areas-de-atuacao/avaliacao-e-exames-educacionais/enem/provas-e-gabaritos/2000",
+  "source_institution": "INEP",
+  "catalogued_at": "2026-12-04T18:45:37.386181+00:00",
+  "applications": [
+    {
+      "slug": "regular",
+      "label": "Aplicação regular",
+      "booklets": [
+        {
+          "day": 1,
+          "booklet_number": 1,
+          "color": "amarelo",
+          "label": "Caderno Amarelo",
+          "stable_key": "ENEM-2000-REGULAR-D1-CD1-AMARELO",
+          "is_accessible": false,
+          "files": [
+            {
+              "application": "regular",
+              "application_label": "Aplicação regular",
+              "day": 1,
+              "booklet_number": 1,
+              "color": "amarelo",
+              "booklet_label": "Caderno Amarelo",
+              "stable_key": "ENEM-2000-REGULAR-D1-CD1-AMARELO",
+              "kind": "prova",
+              "label": "Prova",
+              "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2000/2000_amarela.pdf",
+              "source_page_url": "https://www.gov.br/inep/pt-br/areas-de-atuacao/avaliacao-e-exames-educacionais/enem/provas-e-gabaritos/2000",
+              "original_filename": "2000_amarela.pdf",
+              "media_type": "application/pdf",
+              "is_accessible": false,
+              "catalogued_at": "2026-12-04T18:45:37.386181+00:00"
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "files": [
+    {
+      "application": "regular",
+      "application_label": "Aplicação regular",
+      "day": 1,
+      "booklet_number": 1,
+      "color": "amarelo",
+      "booklet_label": "Caderno Amarelo",
+      "stable_key": "ENEM-2000-REGULAR-D1-CD1-AMARELO",
+      "kind": "prova",
+      "label": "Prova",
+      "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2000/2000_amarela.pdf",
+      "source_page_url": "https://www.gov.br/inep/pt-br/areas-de-atuacao/avaliacao-e-exames-educacionais/enem/provas-e-gabaritos/2000",
+      "original_filename": "2000_amarela.pdf",
+      "media_type": "application/pdf",
+      "is_accessible": false,
+      "catalogued_at": "2026-12-04T18:45:37.386181+00:00"
+    }
+  ],
+  "essay_topics": []
+}

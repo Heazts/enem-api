@@ -1,0 +1,362 @@
+"""Extraction fixes: lost lines, letterless alternatives, languages, areas.
+
+Every case reproduces a layout found in an official booklet; the comment on each
+test names where.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from importer.extractors.question_extractor import QuestionExtractor
+from importer.parsers.pdf_document import ParsedPdf, TextBlock
+from importer.validators.question_validator import QuestionCandidate, QuestionValidator
+
+
+def block(text: str, *, y: float, page: int = 1, column: int = 0, recovered: bool = False) -> TextBlock:
+    return TextBlock(page=page, column=column, x0=30, y0=y, x1=280, y1=y + 4, text=text, recovered=recovered)
+
+
+def extract(blocks: list[TextBlock]):
+    parsed = ParsedPdf(path=Path("memory"), page_count=1, blocks=blocks)
+    return QuestionExtractor(attach_images=False).extract(parsed)
+
+
+def by_number(questions) -> dict:
+    return {(q.number, q.language): q for q in questions}
+
+
+# -- lines lost when a misread alternative was put back ----------------------
+
+
+def test_credit_and_command_survive_a_statement_line_read_as_alternative_a():
+    """2017 superampliada, question 99.
+
+    "A figura mostra..." opens alternative A; the credit after the figure then
+    looked like furniture printed after the last alternative, so it and the
+    command of the question were skipped - and stayed lost once the real block
+    demoted the false A.
+    """
+    question = extract(
+        [
+            block("QUESTÃO 99", y=0),
+            block("Texto de apoio suficientemente longo para o enunciado da questão.", y=5),
+            block("A figura mostra como é a emissão de radiação eletromagnética.", y=10),
+            block("Comprimento de onda (nm)", y=15),
+            block("Disponível em: http://zeiss-campus.magnet.fsu.edu. Acesso em: 8 maio 2017 (adaptado).", y=20),
+            block("Qual tipo de lâmpada melhor atende ao desejo do arquiteto?", y=25),
+            block("A Haleto metálico.", y=30),
+            block("B Tungstênio.", y=35),
+            block("C Mercúrio.", y=40),
+            block("D Xênon.", y=45),
+            block("E LED.", y=50),
+        ]
+    )[0]
+
+    assert [a.text for a in question.alternatives] == ["Haleto metálico.", "Tungstênio.", "Mercúrio.", "Xênon.", "LED."]
+    assert "A figura mostra como é a emissão" in question.statement
+    assert "Disponível em: http://zeiss-campus.magnet.fsu.edu" in question.statement
+    assert question.statement.endswith("Qual tipo de lâmpada melhor atende ao desejo do arquiteto?")
+    assert not question.parse_warnings
+
+
+def test_figure_labels_go_back_to_the_statement():
+    """2015 PPL, question 158: strips labelled A..E inside a figure."""
+    question = extract(
+        [
+            block("QUESTÃO 158", y=0),
+            block("Uma bandeira tem cinco faixas, dispostas conforme a figura.", y=5),
+            block("A", y=10),
+            block("B", y=12),
+            block("C", y=14),
+            block("D", y=16),
+            block("E", y=18),
+            block("Deseja-se pintar cada faixa com uma cor diferente.", y=20),
+            block("A\t120\nB\t60\nC\t24\nD\t12\nE\t5", y=30),
+        ]
+    )[0]
+
+    assert [a.text for a in question.alternatives] == ["120", "60", "24", "12", "5"]
+    assert "a figura. A B C D E Deseja-se pintar" in question.statement
+
+
+def test_parenthesised_label_in_a_table_is_restored_verbatim():
+    """2009, question 18: "(A)" is the unit (ampere) of a table column."""
+    question = extract(
+        [
+            block("QUESTÃO 18", y=0),
+            block("Especificações de um aparelho de ar-condicionado.", y=5),
+            block("Corrente", y=8),
+            block("(A)", y=10),
+            block("3,52/(12.000) 1.193 5,8", y=12),
+            block("Qual é o consumo mensal do aparelho?", y=14),
+            block("A\tum.\nB\tdois.\nC\ttrês.\nD\tquatro.\nE\tcinco.", y=20),
+        ]
+    )[0]
+
+    assert "Corrente (A) 3,52/(12.000)" in question.statement
+    assert "Qual é o consumo mensal" in question.statement
+    assert question.alternatives[0].text == "um."
+
+
+# -- 2010: the letter is a graphic, only the tab after it is text -----------
+
+
+def _letterless_booklet(questions: int = 20, extra_tab_in: int | None = None) -> list[TextBlock]:
+    blocks: list[TextBlock] = []
+    y = 0.0
+    for number in range(1, questions + 1):
+        blocks.append(block(f"Questão {number}", y=y))
+        # Prose opening with "A " must not be taken for alternative A here.
+        blocks.append(block(f"A maioria das pessoas daqui era do campo, diz o texto {number}.", y=y + 1))
+        if number == extra_tab_in:
+            blocks.append(block("\t linha recuada que não é alternativa", y=y + 2))
+        for index, word in enumerate(("primeira", "segunda", "terceira", "quarta", "quinta")):
+            blocks.append(block(f"\t {word} alternativa da questão {number}.", y=y + 3 + index))
+        y += 10
+    return blocks
+
+
+def test_letterless_alternatives_take_their_letter_from_the_order():
+    questions = extract(_letterless_booklet())
+
+    assert len(questions) == 20
+    for question in questions:
+        assert question.has_full_alternatives
+        assert question.alternatives[0].text.startswith("primeira")
+        assert question.alternatives[4].text.startswith("quinta")
+        assert question.statement.startswith("A maioria das pessoas")
+        assert not question.parse_warnings
+
+
+def test_a_sixth_letterless_line_blocks_the_question_instead_of_shifting_letters():
+    questions = by_number(extract(_letterless_booklet(extra_tab_in=7)))
+
+    assert questions[(7, "pt-BR")].parse_warnings
+    assert not questions[(8, "pt-BR")].parse_warnings
+
+
+def test_tab_lines_are_not_alternatives_in_a_booklet_that_prints_letters():
+    blocks = _letterless_booklet()
+    blocks.append(block("Questão 21", y=500))
+    blocks.append(block("Enunciado com alternativas impressas com letra.", y=501))
+    blocks.append(block("A\tum.\nB\tdois.\nC\ttrês.\nD\tquatro.\nE\tcinco.", y=502))
+
+    questions = by_number(extract(blocks))
+
+    assert questions[(21, "pt-BR")].has_full_alternatives
+    # The tab-led lines were not promoted to alternatives B..E.
+    assert [a.letter for a in questions[(1, "pt-BR")].alternatives] in ([], ["A"])
+    assert not questions[(1, "pt-BR")].has_full_alternatives
+
+
+# -- language blocks --------------------------------------------------------
+
+
+def _five_alternatives(y: float) -> TextBlock:
+    return block("A\tum.\nB\tdois.\nC\ttrês.\nD\tquatro.\nE\tcinco.", y=y)
+
+
+def test_language_heading_with_a_colon_is_understood():
+    """2022 prints "(opção: inglês)"; without the colon rule all ten were pt-BR."""
+    questions = extract(
+        [
+            block("Questões de 01 a 05 (opção: inglês)", y=0),
+            block("QUESTÃO 01", y=5),
+            block("English statement long enough to be validated correctly.", y=10),
+            _five_alternatives(15),
+            block("Questões de 01 a 05 (opção: espanhol)", y=20),
+            block("QUESTÃO 01", y=25),
+            block("Enunciado en español suficientemente largo para validar.", y=30),
+            _five_alternatives(35),
+        ]
+    )
+    assert sorted(q.language for q in questions) == ["en", "es"]
+
+
+def test_digital_booklet_states_its_language_once_on_the_cover():
+    questions = by_number(
+        extract(
+            [
+                block("ATENÇÃO: as questões de 01 a 05 são relativas à língua estrangeira (espanhol).", y=0),
+                block("QUESTÃO 01", y=5),
+                block("Enunciado en español suficientemente largo para validar.", y=10),
+                _five_alternatives(15),
+                block("QUESTÃO 06", y=20),
+                block("Enunciado em português suficientemente longo para validar.", y=25),
+                _five_alternatives(30),
+            ]
+        )
+    )
+    assert (1, "es") in questions
+    assert (6, "pt-BR") in questions
+
+
+def test_letter_spaced_markers_and_headings_of_2026_are_read():
+    questions = by_number(
+        extract(
+            [
+                block("Q uestõ es de 01 a 05 ( opç ã o espanh ol)", y=0),
+                block("Q U ES T Ã O 05", y=5),
+                block("Enunciado en español suficientemente largo para validar.", y=10),
+                _five_alternatives(15),
+                block("CI Ê N CI AS H U M", y=20),
+                block("AN AS E S U AS T ECN O LO G I AS", y=22),
+                block("Q U ES T Ã O 46", y=25),
+                block("Enunciado de humanas suficientemente longo para validar.", y=30),
+                _five_alternatives(35),
+            ]
+        )
+    )
+
+    assert (5, "es") in questions
+    humanas = questions[(46, "pt-BR")]
+    assert humanas.area_slug == "ciencias-humanas"
+    assert "T ECN O LO G I AS" not in humanas.statement
+
+
+def test_wrapped_area_heading_is_not_glued_to_the_previous_question():
+    questions = by_number(
+        extract(
+            [
+                block("QUESTÃO 45", y=0),
+                block("Enunciado suficientemente longo para ser validado.", y=5),
+                _five_alternatives(10),
+                block("M AT EM Á T I CA E S U AS", y=20),
+                block("T ECN O LO G I AS", y=22),
+                block("QUESTÃO 136", y=25),
+                block("Enunciado de matemática suficientemente longo.", y=30),
+                _five_alternatives(35),
+            ]
+        )
+    )
+
+    assert questions[(45, "pt-BR")].alternatives[4].text == "cinco."
+    assert questions[(136, "pt-BR")].area_slug == "matematica"
+
+
+# -- provenance of the text --------------------------------------------------
+
+
+def test_question_built_from_recovered_text_is_marked():
+    questions = by_number(
+        extract(
+            [
+                block("QUESTÃO 01", y=0),
+                block("Enunciado lido pelos nomes dos glifos da fonte.", y=5, recovered=True),
+                _five_alternatives(10),
+                block("QUESTÃO 02", y=20),
+                block("Enunciado lido diretamente da camada de texto.", y=25),
+                _five_alternatives(30),
+            ]
+        )
+    )
+    assert questions[(1, "pt-BR")].text_recovered
+    assert not questions[(2, "pt-BR")].text_recovered
+
+
+# -- validation ---------------------------------------------------------------
+
+
+def _candidate(**overrides) -> QuestionCandidate:
+    base = {
+        "number": 12,
+        "year": 2024,
+        "language": "pt-BR",
+        "statement": "Enunciado suficientemente longo para ser considerado válido.",
+        "alternative_letters": list("ABCDE"),
+        "alternative_texts": ["a", "b", "c", "d", "e"],
+        "official_answer": "C",
+        "cancelled": False,
+        "source_document_id": "doc-1",
+        "source_page": 5,
+        "exam_present": True,
+    }
+    base.update(overrides)
+    return QuestionCandidate(**base)
+
+
+def test_disagreeing_official_keys_block_publication():
+    result = QuestionValidator().validate(_candidate(answer_conflict=True))
+    assert result.status == "needs_review"
+    assert "ANSWER_CONFLICT" in {issue.code for issue in result.blocking_issues}
+
+
+def test_editions_before_2009_need_no_area():
+    """The four knowledge areas only exist from 2009 on."""
+    legacy = QuestionValidator().validate(_candidate(year=2005, area_present=False))
+    assert "MISSING_AREA" not in {issue.code for issue in legacy.issues}
+    assert legacy.status == "published"
+
+    modern = QuestionValidator().validate(_candidate(year=2009, area_present=False))
+    assert "MISSING_AREA" in {issue.code for issue in modern.blocking_issues}
+
+
+def _alternatives_at(y: float, *, page: int, column: int) -> TextBlock:
+    return TextBlock(
+        page=page,
+        column=column,
+        x0=30,
+        y0=y,
+        x1=280,
+        y1=y + 4,
+        text="A\tum.\nB\tdois.\nC\ttrês.\nD\tquatro.\nE\tcinco.",
+    )
+
+
+def test_last_question_of_a_language_block_read_after_the_next_heading_keeps_its_language():
+    """2013: the left column holds Q94, the "96 a 135" heading and Q96; Q95 tops the right one."""
+
+    def at(text: str, y: float, column: int = 0) -> TextBlock:
+        return TextBlock(page=1, column=column, x0=30, y0=y, x1=280, y1=y + 4, text=text)
+
+    questions = extract(
+        [
+            at("Questões de 91 a 95 (opção espanhol)", 0),
+            at("QUESTÃO 94", 5),
+            at("Enunciado en español suficientemente largo para validar.", 10),
+            _alternatives_at(15, page=1, column=0),
+            at("Questões de 96 a 135", 20),
+            at("QUESTÃO 96", 25),
+            at("Enunciado em português suficientemente longo para validar.", 30),
+            _alternatives_at(35, page=1, column=0),
+            at("QUESTÃO 95", 0, column=1),
+            at("Duerme negrito, enunciado en español largo para validar.", 5, column=1),
+            _alternatives_at(10, page=1, column=1),
+        ]
+    )
+
+    languages = {q.number: q.language for q in questions}
+    assert languages == {94: "es", 95: "es", 96: "pt-BR"}
+
+
+def test_portuguese_question_is_not_given_the_english_letter_of_a_dual_number():
+    from importer.extractors.question_extractor import ExtractedAlternative, ExtractedQuestion
+    from importer.parsers.answer_key import AnswerEntry, AnswerKeyDocument
+    from importer.pipeline import ImportPipeline
+
+    def question(number: int) -> ExtractedQuestion:
+        return ExtractedQuestion(
+            number=number,
+            language="pt-BR",
+            statement="Enunciado sintético.",
+            alternatives=[ExtractedAlternative(letter=letter, text=letter) for letter in "ABCDE"],
+            raw_text="",
+            page_start=1,
+            page_end=1,
+            column=0,
+            y_start=0.0,
+            y_end=1.0,
+        )
+
+    key = AnswerKeyDocument(
+        entries=[
+            AnswerEntry(number=95, letter="A", language="en"),
+            AnswerEntry(number=95, letter="C", language="es"),
+            AnswerEntry(number=94, letter="C", language="en"),
+            AnswerEntry(number=94, letter="C", language="es"),
+        ]
+    )
+
+    assert ImportPipeline._key_entry(question(95), key) is None
+    assert ImportPipeline._key_entry(question(94), key).letter == "C"
