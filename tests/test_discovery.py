@@ -134,3 +134,43 @@ def test_2010_reapplication_heading_without_day_separator_is_discovered():
     payload = parse_year_page(2010, html)
     booklet = payload["applications"][0]["booklets"][0]
     assert booklet["stable_key"] == "ENEM-2010-REAPLICACAO_PPL-D1-CD1-AZUL"
+
+
+def test_2016_second_application_written_with_a_numeral_is_its_own_application():
+    html = """
+    <div id="content-core">
+      <h3>Aplicação regular</h3>
+      <p class="callout">1º Dia - Caderno 1 - Azul – Aplicação regular</p>
+      <ul><li><a href="/2016/PV_D1_CD1.pdf">Prova</a></li></ul>
+      <p class="callout">1º Dia - Caderno 1 - Azul – 2ª aplicação</p>
+      <ul><li><a href="/2016/P2_01_AZUL.pdf">Prova</a></li></ul>
+    </div>
+    """
+    payload = parse_year_page(2016, html)
+
+    applications = {app["slug"]: app for app in payload["applications"]}
+    assert set(applications) == {"regular", "segunda_aplicacao"}
+    assert applications["regular"]["label"] == "Aplicação regular"
+    assert applications["segunda_aplicacao"]["label"] == "2ª aplicação"
+    assert applications["segunda_aplicacao"]["booklets"][0]["stable_key"] == "ENEM-2016-SEGUNDA_APLICACAO-D1-CD1-AZUL"
+
+
+def test_second_application_marker_inside_another_application_keeps_the_section():
+    """2019 marks a superampliada booklet "2ª Aplicação" inside the Reaplicação/PPL section."""
+    html = """
+    <div id="content-core">
+      <h3>Reaplicação/PPL</h3>
+      <p class="callout">2º Dia – Caderno 5 – Amarelo (Superampliada) – 2ª Aplicação</p>
+      <ul><li><a href="/2019/PPL_D2_CD5_SUPER.pdf">Prova</a></li></ul>
+    </div>
+    """
+    payload = parse_year_page(2019, html)
+
+    assert [app["slug"] for app in payload["applications"]] == ["reaplicacao_ppl"]
+
+
+def test_application_label_comes_from_the_section_not_the_booklet_heading():
+    payload = parse_year_page(2021, SIBLING_LAYOUT)
+
+    assert payload["applications"][0]["label"] == "Aplicação regular"
+    assert {f["application_label"] for f in payload["files"]} == {"Aplicação regular"}

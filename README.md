@@ -436,6 +436,28 @@ grava uma entrada de auditoria por caderno. Questão com histórico (versões de
 respostas, classificação curada) nunca é apagada automaticamente; um ano sem catálogo legível nunca
 é tratado como obsoleto.
 
+### Caderno renomeado é movido, não apagado
+
+A 2ª aplicação de 2016 (dezembro, para quem teve o local de prova ocupado) é escrita "2ª aplicação"
+na página do INEP, e a descoberta só reconhecia "segunda aplicação" por extenso. Os oito cadernos
+caíam na seção anterior, `regular`, com chaves derivadas do nome do arquivo
+(`ENEM-2016-REGULAR-D1-CD1-AZUL-_CN_2016_REG`), que mudavam de uma versão do catálogo para outra.
+Agora eles são `segunda_aplicacao`. A marca só separa uma aplicação da regular: dentro de outra seção
+(o caderno superampliado de 2019 marcado "2ª Aplicação" na Reaplicação/PPL), vale a seção.
+
+Reimportar com o nome novo e podar o velho trocaria o id das 185 questões. Por isso
+`rekey-booklets` casa o caderno do banco com o do catálogo pelo **PDF da prova**, move o caderno para
+a chave e a aplicação catalogadas (criando o exame, se preciso) e muda `application` das questões
+**mantendo os ids**, com uma entrada de auditoria por caderno. Não aplica nada se a mudança fundiria
+ou dividiria questões: uma questão também impressa num caderno que fica para trás, ou uma questão com
+o mesmo conteúdo já existente na aplicação de destino. `prune-stale-booklets` deixa de apagar cadernos
+renomeados e os lista em `renamed_booklets_skipped`.
+
+```bash
+python -m importer rekey-booklets           # relatório
+python -m importer rekey-booklets --apply   # move, mantendo os ids
+```
+
 ### Reimportar tem de remover o que ficou para trás
 
 A identidade da questão é o hash do conteúdo, então melhorar o extrator **muda o hash** e a
@@ -755,19 +777,16 @@ ser protegido pela configuração `API_KEY_ENABLED`.
 
 ## Próximos passos sugeridos
 
-1. **Classificar a 2ª aplicação de 2016 como aplicação própria.** Hoje ela entra como `regular`,
-   com chaves derivadas do nome do arquivo (`...-_CN_2016_REG`); foi essa instabilidade que deixou
-   os cadernos obsoletos removidos por `prune-stale-booklets`.
-2. **Bloco de espanhol do PPL 2010 (caderno 7)**: as questões 92–95 saem como `pt-BR` e ficam em
+1. **Bloco de espanhol do PPL 2010 (caderno 7)**: as questões 92–95 saem como `pt-BR` e ficam em
    revisão; o cabeçalho do bloco não é reconhecido.
-3. **Acoplar OCR** às fórmulas em fontes de símbolo e às páginas sem camada de texto. O resultado
+2. **Acoplar OCR** às fórmulas em fontes de símbolo e às páginas sem camada de texto. O resultado
    tem de entrar marcado como transcrição automática, com confiança própria, nunca como leitura
    direta do PDF.
-4. Popular a taxonomia de disciplinas/assuntos e classificar questões — sempre com
+3. Popular a taxonomia de disciplinas/assuntos e classificar questões — sempre com
    `classification_method` e `confidence_score`, nunca como dado oficial.
-5. Associar o texto-base compartilhado (`support_text`) às questões que ele serve.
-6. FTS do PostgreSQL e busca semântica com pgvector.
-7. Painel de revisão com PDF e questão estruturada lado a lado.
+4. Associar o texto-base compartilhado (`support_text`) às questões que ele serve.
+5. FTS do PostgreSQL e busca semântica com pgvector.
+6. Painel de revisão com PDF e questão estruturada lado a lado.
 
 ---
 

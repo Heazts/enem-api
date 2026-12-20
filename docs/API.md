@@ -39,7 +39,7 @@ combinados:
 | `area`, `discipline` | Slug da área ou disciplina |
 | `topic` | Nome/slug de tag; quando não há tag correspondente, busca no enunciado, texto de apoio e alternativas |
 | `skill` | Código H da matriz ou combinação H+C, como `H1C6`; só encontra questões classificadas |
-| `language`, `application` | Idioma e aplicação (`regular`, `ppl`, `reaplicacao` etc.) |
+| `language`, `application` | Idioma e aplicação (`regular`, `segunda_aplicacao`, `reaplicacao_ppl`, `reaplicacao`, `digital`) |
 | `exam`, `booklet` | ID da edição ou chave estável do caderno |
 | `question_number`, `day` | Número impresso e dia |
 | `cancelled` | Incluir somente questões anuladas ou não anuladas |

@@ -361,3 +361,113 @@ def test_admin_gate_does_not_demand_an_area_before_2009(seeded, clean_db):
     assert "area_missing" not in _question_flags(clean_db, question)
     question.year = 2009
     assert "area_missing" in _question_flags(clean_db, question)
+
+
+# -- renamed booklets are moved, not deleted ---------------------------------------
+
+PROVA_2ND = "https://example.invalid/P2_01_AZUL_CH_CN_2016_REG.pdf"
+
+
+def _second_application_catalogue(tmp_path: Path) -> Path:
+    payload = {
+        "year": 2016,
+        "applications": [
+            {
+                "slug": "regular",
+                "label": "Aplicação regular",
+                "booklets": [
+                    {
+                        "stable_key": "ENEM-2016-REGULAR-D1-CD1-AZUL",
+                        "day": 1,
+                        "files": [{"kind": "prova", "url": "https://example.invalid/2016_PV_D1_CD1.pdf"}],
+                    }
+                ],
+            },
+            {
+                "slug": "segunda_aplicacao",
+                "label": "2ª aplicação",
+                "booklets": [
+                    {
+                        "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD1-AZUL",
+                        "day": 1,
+                        "booklet_number": 1,
+                        "color": "azul",
+                        "files": [{"kind": "prova", "url": PROVA_2ND}],
+                    }
+                ],
+            },
+        ],
+    }
+    (tmp_path / "2016.json").write_text(json.dumps(payload), encoding="utf-8")
+    return tmp_path
+
+
+def _misfiled_second_application(db, *, shared_with_regular: bool = False):
+    source = Source(organization="INEP", slug="inep-rekey-test", is_official=True)
+    db.add(source)
+    db.flush()
+    prova = SourceDocument(source_id=source.id, url=PROVA_2ND, kind="prova", year=2016, sha256="2" * 64)
+    exam = Exam(year=2016, application="regular")
+    db.add_all([prova, exam])
+    db.flush()
+    regular = ExamBooklet(exam_id=exam.id, day=1, stable_key="ENEM-2016-REGULAR-D1-CD1-AZUL")
+    misfiled = ExamBooklet(exam_id=exam.id, day=1, stable_key="ENEM-2016-REGULAR-D1-CD1-AZUL-_CN_2016_REG")
+    db.add_all([regular, misfiled])
+    db.flush()
+    question = Question(year=2016, application="regular", content_hash="second", status="published")
+    db.add(question)
+    db.flush()
+    db.add(
+        QuestionOccurrence(question_id=question.id, booklet_id=misfiled.id, source_document_id=prova.id, number=1)
+    )
+    if shared_with_regular:
+        db.add(QuestionOccurrence(question_id=question.id, booklet_id=regular.id, number=7))
+    db.flush()
+    return question, misfiled
+
+
+def test_rekey_moves_a_renamed_booklet_and_keeps_question_ids(clean_db, tmp_path):
+    from importer.maintenance import rekey_renamed_booklets
+
+    question, misfiled = _misfiled_second_application(clean_db)
+    metadata = _second_application_catalogue(tmp_path)
+    try:
+        dry = rekey_renamed_booklets(clean_db, apply=False, metadata_dir=metadata)
+        assert dry["renames"][0]["to"] == "ENEM-2016-SEGUNDA_APLICACAO-D1-CD1-AZUL"
+        assert misfiled.stable_key.endswith("_CN_2016_REG")
+
+        report = rekey_renamed_booklets(clean_db, apply=True, metadata_dir=metadata)
+        clean_db.flush()
+
+        assert report["applied"] and not report["problems"]
+        assert misfiled.stable_key == "ENEM-2016-SEGUNDA_APLICACAO-D1-CD1-AZUL"
+        assert clean_db.get(Exam, misfiled.exam_id).application == "segunda_aplicacao"
+        assert clean_db.get(Question, question.id).application == "segunda_aplicacao"
+        log = clean_db.scalar(select(AuditLog).where(AuditLog.action == "booklet.rekey"))
+        assert log.new_value["questions_moved"] == [question.id]
+    finally:
+        clean_db.query(AuditLog).delete()
+        clean_db.commit()
+
+
+def test_rekey_refuses_to_split_a_question_printed_in_both_applications(clean_db, tmp_path):
+    from importer.maintenance import rekey_renamed_booklets
+
+    question, misfiled = _misfiled_second_application(clean_db, shared_with_regular=True)
+
+    report = rekey_renamed_booklets(clean_db, apply=True, metadata_dir=_second_application_catalogue(tmp_path))
+
+    assert not report["applied"]
+    assert report["problems"][0]["question_ids"] == [question.id]
+    assert misfiled.stable_key.endswith("_CN_2016_REG")
+    assert question.application == "regular"
+
+
+def test_prune_leaves_renamed_booklets_to_rekey(clean_db, tmp_path):
+    question, _ = _misfiled_second_application(clean_db)
+
+    report = prune_stale_booklets(clean_db, apply=False, metadata_dir=_second_application_catalogue(tmp_path))
+
+    assert report["stale_booklets"] == []
+    assert report["renamed_booklets_skipped"] == ["ENEM-2016-SEGUNDA_APLICACAO-D1-CD1-AZUL"]
+    assert report["questions_deleted"] == 0

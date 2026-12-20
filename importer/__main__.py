@@ -8,6 +8,7 @@ python -m importer validate-database
 python -m importer stats
 python -m importer audit
 python -m importer verify-sources --limit 25
+python -m importer rekey-booklets [--apply]
 python -m importer prune-stale-booklets [--apply]
 python -m importer taxonomy data/seed/taxonomy.json --reviewed-by "Curator Name"
 """
@@ -244,6 +245,16 @@ def cmd_prune_stale_booklets(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_rekey_booklets(args: argparse.Namespace) -> int:
+    from importer.maintenance import rekey_renamed_booklets
+
+    init_db()
+    with SessionLocal.begin() as session:
+        report = rekey_renamed_booklets(session, apply=args.apply)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0 if not report["problems"] else 1
+
+
 def cmd_issue_key(args: argparse.Namespace) -> int:
     from app.security.api_keys import issue_api_key
 
@@ -343,6 +354,13 @@ def build_parser() -> argparse.ArgumentParser:
     )
     prune.add_argument("--apply", action="store_true", help="delete them and write audit entries")
     prune.set_defaults(func=cmd_prune_stale_booklets)
+
+    rekey = sub.add_parser(
+        "rekey-booklets",
+        help="move booklets whose exam PDF the catalogue now lists under another key (dry run by default)",
+    )
+    rekey.add_argument("--apply", action="store_true", help="move them, keeping question ids, and write audit entries")
+    rekey.set_defaults(func=cmd_rekey_booklets)
 
     issue_key = sub.add_parser(
         "issue-key",

@@ -4,7 +4,7 @@
   "format_version": "modern",
   "source_page_url": "https://www.gov.br/inep/pt-br/areas-de-atuacao/avaliacao-e-exames-educacionais/enem/provas-e-gabaritos/2016",
   "source_institution": "INEP",
-  "catalogued_at": "2026-12-04T18:45:49.107540+00:00",
+  "catalogued_at": "2026-12-20T22:43:46.389815+00:00",
   "applications": [
     {
       "slug": "regular",
@@ -33,7 +33,7 @@
               "original_filename": "2016_PV_impresso_D1_CD1.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "regular",
@@ -50,7 +50,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_1_01_AZUL.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -77,7 +77,7 @@
               "original_filename": "2016_PV_impresso_D1_CD2.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "regular",
@@ -94,7 +94,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_1_02_AMARELO.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -121,7 +121,7 @@
               "original_filename": "2016_PV_impresso_D1_CD3.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "regular",
@@ -138,7 +138,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_1_03_BRANCO.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -165,7 +165,7 @@
               "original_filename": "2016_PV_impresso_D1_CD3_ledor.pdf",
               "media_type": "application/pdf",
               "is_accessible": true,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -192,7 +192,7 @@
               "original_filename": "2016_PV_impresso_D1_CD4.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "regular",
@@ -209,7 +209,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_1_04_ROSA.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -236,7 +236,7 @@
               "original_filename": "2016_PV_impresso_D2_CD5.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "regular",
@@ -253,7 +253,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_2_05_AMARELO.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -280,7 +280,7 @@
               "original_filename": "2016_PV_impresso_D2_CD6.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "regular",
@@ -297,7 +297,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_2_06_CINZA.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -324,7 +324,7 @@
               "original_filename": "2016_PV_impresso_D2_CD6_ledor.pdf",
               "media_type": "application/pdf",
               "is_accessible": true,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -351,7 +351,7 @@
               "original_filename": "2016_PV_impresso_D2_CD7.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "regular",
@@ -368,7 +368,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_2_07_AZUL.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -395,7 +395,7 @@
               "original_filename": "2016_PV_impresso_D2_CD8.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "regular",
@@ -412,26 +412,32 @@
               "original_filename": "GAB_ENEM_2016_DIA_2_08_ROSA.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
-        },
+        }
+      ]
+    },
+    {
+      "slug": "segunda_aplicacao",
+      "label": "2ª aplicação",
+      "booklets": [
         {
           "day": 1,
           "booklet_number": 1,
           "color": "azul",
           "label": "1º Dia - Caderno 1 - Azul – 2ª aplicação",
-          "stable_key": "ENEM-2016-REGULAR-D1-CD1-AZUL",
+          "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD1-AZUL",
           "is_accessible": false,
           "files": [
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 1,
               "booklet_number": 1,
               "color": "azul",
               "booklet_label": "1º Dia - Caderno 1 - Azul – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D1-CD1-AZUL",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD1-AZUL",
               "kind": "prova",
               "label": "Prova",
               "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_01_AZUL_CH_CN_2016_REG.pdf",
@@ -439,16 +445,16 @@
               "original_filename": "P2_01_AZUL_CH_CN_2016_REG.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 1,
               "booklet_number": 1,
               "color": "azul",
               "booklet_label": "1º Dia - Caderno 1 - Azul – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D1-CD1-AZUL",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD1-AZUL",
               "kind": "gabarito",
               "label": "Gabarito",
               "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_2_08_ROSA.pdf",
@@ -456,7 +462,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_2_08_ROSA.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -465,17 +471,17 @@
           "booklet_number": 2,
           "color": "amarelo",
           "label": "1º Dia - Caderno 2 - Amarelo – 2ª aplicação",
-          "stable_key": "ENEM-2016-REGULAR-D1-CD2-AMARELO",
+          "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD2-AMARELO",
           "is_accessible": false,
           "files": [
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 1,
               "booklet_number": 2,
               "color": "amarelo",
               "booklet_label": "1º Dia - Caderno 2 - Amarelo – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D1-CD2-AMARELO",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD2-AMARELO",
               "kind": "prova",
               "label": "Prova",
               "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_02_AMARELO_CH_CN_2016_REG.pdf",
@@ -483,16 +489,16 @@
               "original_filename": "P2_02_AMARELO_CH_CN_2016_REG.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 1,
               "booklet_number": 2,
               "color": "amarelo",
               "booklet_label": "1º Dia - Caderno 2 - Amarelo – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D1-CD2-AMARELO",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD2-AMARELO",
               "kind": "gabarito",
               "label": "Gabarito",
               "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_1_02_AMARELO_2.pdf",
@@ -500,7 +506,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_1_02_AMARELO_2.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -509,17 +515,17 @@
           "booklet_number": 3,
           "color": "branco",
           "label": "1º Dia - Caderno 3 - Branco – 2ª aplicação",
-          "stable_key": "ENEM-2016-REGULAR-D1-CD3-BRANCO",
+          "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD3-BRANCO",
           "is_accessible": false,
           "files": [
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 1,
               "booklet_number": 3,
               "color": "branco",
               "booklet_label": "1º Dia - Caderno 3 - Branco – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D1-CD3-BRANCO",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD3-BRANCO",
               "kind": "prova",
               "label": "Prova",
               "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_03_BRANCO_CH_CN_2016_REG.pdf",
@@ -527,16 +533,16 @@
               "original_filename": "P2_03_BRANCO_CH_CN_2016_REG.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 1,
               "booklet_number": 3,
               "color": "branco",
               "booklet_label": "1º Dia - Caderno 3 - Branco – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D1-CD3-BRANCO",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD3-BRANCO",
               "kind": "gabarito",
               "label": "Gabarito",
               "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_1_03_BRANCO_2.pdf",
@@ -544,7 +550,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_1_03_BRANCO_2.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -553,17 +559,17 @@
           "booklet_number": 4,
           "color": "rosa",
           "label": "1º Dia - Caderno 4 - Rosa – 2ª aplicação",
-          "stable_key": "ENEM-2016-REGULAR-D1-CD4-ROSA",
+          "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD4-ROSA",
           "is_accessible": false,
           "files": [
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 1,
               "booklet_number": 4,
               "color": "rosa",
               "booklet_label": "1º Dia - Caderno 4 - Rosa – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D1-CD4-ROSA",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD4-ROSA",
               "kind": "prova",
               "label": "Prova",
               "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_04_ROSA_CH_CN_2016_REG.pdf",
@@ -571,16 +577,16 @@
               "original_filename": "P2_04_ROSA_CH_CN_2016_REG.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 1,
               "booklet_number": 4,
               "color": "rosa",
               "booklet_label": "1º Dia - Caderno 4 - Rosa – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D1-CD4-ROSA",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD4-ROSA",
               "kind": "gabarito",
               "label": "Gabarito",
               "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_1_04_ROSA_2.pdf",
@@ -588,7 +594,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_1_04_ROSA_2.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -597,17 +603,17 @@
           "booklet_number": 5,
           "color": "amarelo",
           "label": "2º Dia - Caderno 5 - Amarelo – 2ª aplicação",
-          "stable_key": "ENEM-2016-REGULAR-D2-CD5-AMARELO",
+          "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD5-AMARELO",
           "is_accessible": false,
           "files": [
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 2,
               "booklet_number": 5,
               "color": "amarelo",
               "booklet_label": "2º Dia - Caderno 5 - Amarelo – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D2-CD5-AMARELO",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD5-AMARELO",
               "kind": "prova",
               "label": "Prova",
               "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_05_AMARELO_LC_MT_2016_REG.pdf",
@@ -615,16 +621,16 @@
               "original_filename": "P2_05_AMARELO_LC_MT_2016_REG.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 2,
               "booklet_number": 5,
               "color": "amarelo",
               "booklet_label": "2º Dia - Caderno 5 - Amarelo – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D2-CD5-AMARELO",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD5-AMARELO",
               "kind": "gabarito",
               "label": "Gabarito",
               "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_2_05_AMARELO_2.pdf",
@@ -632,7 +638,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_2_05_AMARELO_2.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -641,17 +647,17 @@
           "booklet_number": 6,
           "color": "cinza",
           "label": "2º Dia - Caderno 6 - Cinza – 2ª aplicação",
-          "stable_key": "ENEM-2016-REGULAR-D2-CD6-CINZA",
+          "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD6-CINZA",
           "is_accessible": false,
           "files": [
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 2,
               "booklet_number": 6,
               "color": "cinza",
               "booklet_label": "2º Dia - Caderno 6 - Cinza – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D2-CD6-CINZA",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD6-CINZA",
               "kind": "prova",
               "label": "Prova",
               "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_06_CINZA_LC_MT_2016_REG.pdf",
@@ -659,16 +665,16 @@
               "original_filename": "P2_06_CINZA_LC_MT_2016_REG.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 2,
               "booklet_number": 6,
               "color": "cinza",
               "booklet_label": "2º Dia - Caderno 6 - Cinza – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D2-CD6-CINZA",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD6-CINZA",
               "kind": "gabarito",
               "label": "Gabarito",
               "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_2_06_CINZA_2.pdf",
@@ -676,7 +682,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_2_06_CINZA_2.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -685,17 +691,17 @@
           "booklet_number": 7,
           "color": "azul",
           "label": "2º Dia - Caderno 7 - Azul – 2ª aplicação",
-          "stable_key": "ENEM-2016-REGULAR-D2-CD7-AZUL",
+          "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD7-AZUL",
           "is_accessible": false,
           "files": [
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 2,
               "booklet_number": 7,
               "color": "azul",
               "booklet_label": "2º Dia - Caderno 7 - Azul – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D2-CD7-AZUL",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD7-AZUL",
               "kind": "prova",
               "label": "Prova",
               "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_07_AZUL_LC_MT_2016_REG.pdf",
@@ -703,16 +709,16 @@
               "original_filename": "P2_07_AZUL_LC_MT_2016_REG.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 2,
               "booklet_number": 7,
               "color": "azul",
               "booklet_label": "2º Dia - Caderno 7 - Azul – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D2-CD7-AZUL",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD7-AZUL",
               "kind": "gabarito",
               "label": "Gabarito",
               "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_2_07_AZUL_2.pdf",
@@ -720,7 +726,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_2_07_AZUL_2.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -729,17 +735,17 @@
           "booklet_number": 8,
           "color": "rosa",
           "label": "2º Dia - Caderno 8 - Rosa – 2ª aplicação",
-          "stable_key": "ENEM-2016-REGULAR-D2-CD8-ROSA",
+          "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD8-ROSA",
           "is_accessible": false,
           "files": [
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 2,
               "booklet_number": 8,
               "color": "rosa",
               "booklet_label": "2º Dia - Caderno 8 - Rosa – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D2-CD8-ROSA",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD8-ROSA",
               "kind": "prova",
               "label": "Prova",
               "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_08_ROSA_LC_MT_2016_REG.pdf",
@@ -747,16 +753,16 @@
               "original_filename": "P2_08_ROSA_LC_MT_2016_REG.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
-              "application": "regular",
-              "application_label": "Aplicação regular",
+              "application": "segunda_aplicacao",
+              "application_label": "2ª aplicação",
               "day": 2,
               "booklet_number": 8,
               "color": "rosa",
               "booklet_label": "2º Dia - Caderno 8 - Rosa – 2ª aplicação",
-              "stable_key": "ENEM-2016-REGULAR-D2-CD8-ROSA",
+              "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD8-ROSA",
               "kind": "gabarito",
               "label": "Gabarito",
               "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_2_08_ROSA_2.pdf",
@@ -764,7 +770,7 @@
               "original_filename": "GAB_ENEM_2016_DIA_2_08_ROSA_2.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         }
@@ -797,7 +803,7 @@
               "original_filename": "2016_PV_reaplicacao_PPL_D1_CD9.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "reaplicacao_ppl",
@@ -814,7 +820,7 @@
               "original_filename": "gabarito_caderno_branco_9_2016.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -841,7 +847,7 @@
               "original_filename": "2016_PV_reaplicacao_PPL_D1_CD10.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "reaplicacao_ppl",
@@ -858,7 +864,7 @@
               "original_filename": "gabarito_caderno_branco_10_2016.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -885,7 +891,7 @@
               "original_filename": "2016_PV_reaplicacao_PPL_D1_CD11.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "reaplicacao_ppl",
@@ -902,7 +908,7 @@
               "original_filename": "gabarito_caderno_branco_10_2016.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -929,7 +935,7 @@
               "original_filename": "2016_PV_reaplicacao_PPL_D1_CD12.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "reaplicacao_ppl",
@@ -946,7 +952,7 @@
               "original_filename": "gabarito_caderno_branco_12_2016.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -973,7 +979,7 @@
               "original_filename": "2016_PV_reaplicacao_PPL_D2_CD13.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "reaplicacao_ppl",
@@ -990,7 +996,7 @@
               "original_filename": "gabarito_caderno_cinza_13_2016.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -1017,7 +1023,7 @@
               "original_filename": "2016_PV_reaplicacao_PPL_D2_CD14.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "reaplicacao_ppl",
@@ -1034,7 +1040,7 @@
               "original_filename": "gabarito_caderno_cinza_14_2016.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -1061,7 +1067,7 @@
               "original_filename": "2016_PV_reaplicacao_PPL_D2_CD15.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "reaplicacao_ppl",
@@ -1078,7 +1084,7 @@
               "original_filename": "gabarito_caderno_cinza_15_2016.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         },
@@ -1105,7 +1111,7 @@
               "original_filename": "2016_PV_reaplicacao_PPL_D2_CD16.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             },
             {
               "application": "reaplicacao_ppl",
@@ -1122,7 +1128,7 @@
               "original_filename": "gabarito_caderno_cinza_16_2016.pdf",
               "media_type": "application/pdf",
               "is_accessible": false,
-              "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+              "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
             }
           ]
         }
@@ -1145,7 +1151,7 @@
       "original_filename": "2016_PV_impresso_D1_CD1.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1162,7 +1168,7 @@
       "original_filename": "GAB_ENEM_2016_DIA_1_01_AZUL.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1179,7 +1185,7 @@
       "original_filename": "2016_PV_impresso_D1_CD2.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1196,7 +1202,7 @@
       "original_filename": "GAB_ENEM_2016_DIA_1_02_AMARELO.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1213,7 +1219,7 @@
       "original_filename": "2016_PV_impresso_D1_CD3.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1230,7 +1236,7 @@
       "original_filename": "GAB_ENEM_2016_DIA_1_03_BRANCO.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1247,7 +1253,7 @@
       "original_filename": "2016_PV_impresso_D1_CD3_ledor.pdf",
       "media_type": "application/pdf",
       "is_accessible": true,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1264,7 +1270,7 @@
       "original_filename": "2016_PV_impresso_D1_CD4.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1281,7 +1287,7 @@
       "original_filename": "GAB_ENEM_2016_DIA_1_04_ROSA.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1298,7 +1304,7 @@
       "original_filename": "2016_PV_impresso_D2_CD5.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1315,7 +1321,7 @@
       "original_filename": "GAB_ENEM_2016_DIA_2_05_AMARELO.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1332,7 +1338,7 @@
       "original_filename": "2016_PV_impresso_D2_CD6.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1349,7 +1355,7 @@
       "original_filename": "GAB_ENEM_2016_DIA_2_06_CINZA.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1366,7 +1372,7 @@
       "original_filename": "2016_PV_impresso_D2_CD6_ledor.pdf",
       "media_type": "application/pdf",
       "is_accessible": true,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1383,7 +1389,7 @@
       "original_filename": "2016_PV_impresso_D2_CD7.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1400,7 +1406,7 @@
       "original_filename": "GAB_ENEM_2016_DIA_2_07_AZUL.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1417,7 +1423,7 @@
       "original_filename": "2016_PV_impresso_D2_CD8.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "regular",
@@ -1434,16 +1440,16 @@
       "original_filename": "GAB_ENEM_2016_DIA_2_08_ROSA.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 1,
       "booklet_number": 1,
       "color": "azul",
       "booklet_label": "1º Dia - Caderno 1 - Azul – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D1-CD1-AZUL",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD1-AZUL",
       "kind": "prova",
       "label": "Prova",
       "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_01_AZUL_CH_CN_2016_REG.pdf",
@@ -1451,16 +1457,16 @@
       "original_filename": "P2_01_AZUL_CH_CN_2016_REG.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 1,
       "booklet_number": 1,
       "color": "azul",
       "booklet_label": "1º Dia - Caderno 1 - Azul – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D1-CD1-AZUL",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD1-AZUL",
       "kind": "gabarito",
       "label": "Gabarito",
       "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_2_08_ROSA.pdf",
@@ -1468,16 +1474,16 @@
       "original_filename": "GAB_ENEM_2016_DIA_2_08_ROSA.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 1,
       "booklet_number": 2,
       "color": "amarelo",
       "booklet_label": "1º Dia - Caderno 2 - Amarelo – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D1-CD2-AMARELO",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD2-AMARELO",
       "kind": "prova",
       "label": "Prova",
       "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_02_AMARELO_CH_CN_2016_REG.pdf",
@@ -1485,16 +1491,16 @@
       "original_filename": "P2_02_AMARELO_CH_CN_2016_REG.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 1,
       "booklet_number": 2,
       "color": "amarelo",
       "booklet_label": "1º Dia - Caderno 2 - Amarelo – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D1-CD2-AMARELO",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD2-AMARELO",
       "kind": "gabarito",
       "label": "Gabarito",
       "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_1_02_AMARELO_2.pdf",
@@ -1502,16 +1508,16 @@
       "original_filename": "GAB_ENEM_2016_DIA_1_02_AMARELO_2.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 1,
       "booklet_number": 3,
       "color": "branco",
       "booklet_label": "1º Dia - Caderno 3 - Branco – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D1-CD3-BRANCO",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD3-BRANCO",
       "kind": "prova",
       "label": "Prova",
       "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_03_BRANCO_CH_CN_2016_REG.pdf",
@@ -1519,16 +1525,16 @@
       "original_filename": "P2_03_BRANCO_CH_CN_2016_REG.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 1,
       "booklet_number": 3,
       "color": "branco",
       "booklet_label": "1º Dia - Caderno 3 - Branco – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D1-CD3-BRANCO",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD3-BRANCO",
       "kind": "gabarito",
       "label": "Gabarito",
       "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_1_03_BRANCO_2.pdf",
@@ -1536,16 +1542,16 @@
       "original_filename": "GAB_ENEM_2016_DIA_1_03_BRANCO_2.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 1,
       "booklet_number": 4,
       "color": "rosa",
       "booklet_label": "1º Dia - Caderno 4 - Rosa – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D1-CD4-ROSA",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD4-ROSA",
       "kind": "prova",
       "label": "Prova",
       "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_04_ROSA_CH_CN_2016_REG.pdf",
@@ -1553,16 +1559,16 @@
       "original_filename": "P2_04_ROSA_CH_CN_2016_REG.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 1,
       "booklet_number": 4,
       "color": "rosa",
       "booklet_label": "1º Dia - Caderno 4 - Rosa – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D1-CD4-ROSA",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D1-CD4-ROSA",
       "kind": "gabarito",
       "label": "Gabarito",
       "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_1_04_ROSA_2.pdf",
@@ -1570,16 +1576,16 @@
       "original_filename": "GAB_ENEM_2016_DIA_1_04_ROSA_2.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 2,
       "booklet_number": 5,
       "color": "amarelo",
       "booklet_label": "2º Dia - Caderno 5 - Amarelo – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D2-CD5-AMARELO",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD5-AMARELO",
       "kind": "prova",
       "label": "Prova",
       "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_05_AMARELO_LC_MT_2016_REG.pdf",
@@ -1587,16 +1593,16 @@
       "original_filename": "P2_05_AMARELO_LC_MT_2016_REG.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 2,
       "booklet_number": 5,
       "color": "amarelo",
       "booklet_label": "2º Dia - Caderno 5 - Amarelo – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D2-CD5-AMARELO",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD5-AMARELO",
       "kind": "gabarito",
       "label": "Gabarito",
       "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_2_05_AMARELO_2.pdf",
@@ -1604,16 +1610,16 @@
       "original_filename": "GAB_ENEM_2016_DIA_2_05_AMARELO_2.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 2,
       "booklet_number": 6,
       "color": "cinza",
       "booklet_label": "2º Dia - Caderno 6 - Cinza – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D2-CD6-CINZA",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD6-CINZA",
       "kind": "prova",
       "label": "Prova",
       "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_06_CINZA_LC_MT_2016_REG.pdf",
@@ -1621,16 +1627,16 @@
       "original_filename": "P2_06_CINZA_LC_MT_2016_REG.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 2,
       "booklet_number": 6,
       "color": "cinza",
       "booklet_label": "2º Dia - Caderno 6 - Cinza – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D2-CD6-CINZA",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD6-CINZA",
       "kind": "gabarito",
       "label": "Gabarito",
       "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_2_06_CINZA_2.pdf",
@@ -1638,16 +1644,16 @@
       "original_filename": "GAB_ENEM_2016_DIA_2_06_CINZA_2.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 2,
       "booklet_number": 7,
       "color": "azul",
       "booklet_label": "2º Dia - Caderno 7 - Azul – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D2-CD7-AZUL",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD7-AZUL",
       "kind": "prova",
       "label": "Prova",
       "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_07_AZUL_LC_MT_2016_REG.pdf",
@@ -1655,16 +1661,16 @@
       "original_filename": "P2_07_AZUL_LC_MT_2016_REG.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 2,
       "booklet_number": 7,
       "color": "azul",
       "booklet_label": "2º Dia - Caderno 7 - Azul – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D2-CD7-AZUL",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD7-AZUL",
       "kind": "gabarito",
       "label": "Gabarito",
       "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_2_07_AZUL_2.pdf",
@@ -1672,16 +1678,16 @@
       "original_filename": "GAB_ENEM_2016_DIA_2_07_AZUL_2.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 2,
       "booklet_number": 8,
       "color": "rosa",
       "booklet_label": "2º Dia - Caderno 8 - Rosa – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D2-CD8-ROSA",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD8-ROSA",
       "kind": "prova",
       "label": "Prova",
       "url": "https://download.inep.gov.br/educacao_basica/enem/provas/2016/P2_08_ROSA_LC_MT_2016_REG.pdf",
@@ -1689,16 +1695,16 @@
       "original_filename": "P2_08_ROSA_LC_MT_2016_REG.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
-      "application": "regular",
-      "application_label": "Aplicação regular",
+      "application": "segunda_aplicacao",
+      "application_label": "2ª aplicação",
       "day": 2,
       "booklet_number": 8,
       "color": "rosa",
       "booklet_label": "2º Dia - Caderno 8 - Rosa – 2ª aplicação",
-      "stable_key": "ENEM-2016-REGULAR-D2-CD8-ROSA",
+      "stable_key": "ENEM-2016-SEGUNDA_APLICACAO-D2-CD8-ROSA",
       "kind": "gabarito",
       "label": "Gabarito",
       "url": "https://download.inep.gov.br/educacao_basica/enem/gabaritos/2016/GAB_ENEM_2016_DIA_2_08_ROSA_2.pdf",
@@ -1706,7 +1712,7 @@
       "original_filename": "GAB_ENEM_2016_DIA_2_08_ROSA_2.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1723,7 +1729,7 @@
       "original_filename": "2016_PV_reaplicacao_PPL_D1_CD9.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1740,7 +1746,7 @@
       "original_filename": "gabarito_caderno_branco_9_2016.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1757,7 +1763,7 @@
       "original_filename": "2016_PV_reaplicacao_PPL_D1_CD10.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1774,7 +1780,7 @@
       "original_filename": "gabarito_caderno_branco_10_2016.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1791,7 +1797,7 @@
       "original_filename": "2016_PV_reaplicacao_PPL_D1_CD11.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1808,7 +1814,7 @@
       "original_filename": "gabarito_caderno_branco_10_2016.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1825,7 +1831,7 @@
       "original_filename": "2016_PV_reaplicacao_PPL_D1_CD12.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1842,7 +1848,7 @@
       "original_filename": "gabarito_caderno_branco_12_2016.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1859,7 +1865,7 @@
       "original_filename": "2016_PV_reaplicacao_PPL_D2_CD13.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1876,7 +1882,7 @@
       "original_filename": "gabarito_caderno_cinza_13_2016.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1893,7 +1899,7 @@
       "original_filename": "2016_PV_reaplicacao_PPL_D2_CD14.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1910,7 +1916,7 @@
       "original_filename": "gabarito_caderno_cinza_14_2016.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1927,7 +1933,7 @@
       "original_filename": "2016_PV_reaplicacao_PPL_D2_CD15.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1944,7 +1950,7 @@
       "original_filename": "gabarito_caderno_cinza_15_2016.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1961,7 +1967,7 @@
       "original_filename": "2016_PV_reaplicacao_PPL_D2_CD16.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     },
     {
       "application": "reaplicacao_ppl",
@@ -1978,7 +1984,7 @@
       "original_filename": "gabarito_caderno_cinza_16_2016.pdf",
       "media_type": "application/pdf",
       "is_accessible": false,
-      "catalogued_at": "2026-12-04T18:45:49.107540+00:00"
+      "catalogued_at": "2026-12-20T22:43:46.389815+00:00"
     }
   ],
   "essay_topics": []

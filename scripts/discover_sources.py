@@ -35,12 +35,26 @@ APPLICATION_PATTERNS = (
         "reaplicacao_ppl",
         re.compile(r"reaplica[cç][aã]o\s*/?\s*ppl|ppl\s*/?\s*reaplica[cç][aã]o", re.I),
     ),
-    ("segunda_aplicacao", re.compile(r"segunda\s+aplica[cç][aã]o", re.I)),
+    # "2ª aplicação" is how the 2016 page writes it: the December application
+    # for candidates whose venues were occupied. Without the numeral form those
+    # eight booklets fell into the preceding "Aplicação regular" section.
+    ("segunda_aplicacao", re.compile(r"segunda\s+aplica[cç][aã]o|\b2\s*[ªºa°]\.?\s*aplica[cç][aã]o", re.I)),
     ("reaplicacao", re.compile(r"reaplica[cç][aã]o", re.I)),
     ("ppl", re.compile(r"\bppl\b", re.I)),
     ("digital", re.compile(r"digital", re.I)),
     ("regular", re.compile(r"aplica[cç][aã]o\s+regular|regular", re.I)),
 )
+# The label an application gets when only a booklet heading names it. Without
+# this the application took the whole heading as its label ("1º Dia – Caderno 1
+# – Azul – Aplicação Regular"), which then named the exam.
+APPLICATION_LABELS = {
+    "regular": "Aplicação regular",
+    "reaplicacao_ppl": "Reaplicação/PPL",
+    "segunda_aplicacao": "2ª aplicação",
+    "reaplicacao": "Reaplicação",
+    "ppl": "PPL",
+    "digital": "Aplicação digital",
+}
 
 
 def clean_catalog_text(value: str) -> str:
@@ -191,7 +205,16 @@ def parse_year_page(year: int, html: str) -> dict:
             booklet_number = 1
             color_label = legacy_match.group("color").strip()
         color = slugify(re.split(r"\(", color_label, maxsplit=1)[0])
-        application_slug, application_label = application or current_application
+        if application and application[0] == "segunda_aplicacao" and current_application[0] != "regular":
+            # Inside another application's section (2019 Reaplicação/PPL has a
+            # superampliada booklet marked "2ª Aplicação") the section decides:
+            # the marker only separates a second application from the regular one.
+            application = None
+        if application is None or application[0] == current_application[0]:
+            application_slug, application_label = current_application
+        else:
+            application_slug = application[0]
+            application_label = APPLICATION_LABELS.get(application_slug, application[1])
         stable_key = f"ENEM-{year}-{application_slug.upper()}-D{day}-CD{booklet_number}-{color.upper()}"
         booklet = {
             "day": day,
