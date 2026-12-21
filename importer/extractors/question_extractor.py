@@ -316,7 +316,9 @@ class ExtractedQuestion:
 
 
 # The instructions printed on a booklet's cover.
-COVER_INSTRUCTIONS_RE = re.compile(r"^LEIA\s+ATENTAMENTE\s+(?:AS|ESTAS)\s+(?:SEGUINTES\s+)?INSTRU[CÇ][OÕ]ES", re.IGNORECASE)
+COVER_INSTRUCTIONS_RE = re.compile(
+    r"^LEIA\s+ATENTAMENTE\s+(?:AS|ESTAS)\s+(?:SEGUINTES\s+)?INSTRU[CÇ][OÕ]ES", re.IGNORECASE
+)
 
 
 def _is_marker(text: str) -> bool:

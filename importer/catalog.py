@@ -62,7 +62,16 @@ def load_errata(metadata_dir: Path = DEFAULT_METADATA_DIR) -> list[dict]:
     for entry in entries:
         missing = [
             field
-            for field in ("year", "stable_key", "kind", "published_url", "corrected_url", "sha256", "reason", "evidence")
+            for field in (
+                "year",
+                "stable_key",
+                "kind",
+                "published_url",
+                "corrected_url",
+                "sha256",
+                "reason",
+                "evidence",
+            )
             if not entry.get(field)
         ]
         if missing:
@@ -70,7 +79,9 @@ def load_errata(metadata_dir: Path = DEFAULT_METADATA_DIR) -> list[dict]:
         if entry["kind"] != "gabarito":
             raise ValueError(f"erratum for {entry['stable_key']}: only gabarito links can be corrected")
         if urlparse(entry["corrected_url"]).hostname not in OFFICIAL_HOSTS:
-            raise ValueError(f"erratum for {entry['stable_key']}: {entry['corrected_url']} is not an official INEP host")
+            raise ValueError(
+                f"erratum for {entry['stable_key']}: {entry['corrected_url']} is not an official INEP host"
+            )
         if not re.fullmatch(r"[0-9a-f]{64}", entry["sha256"]):
             raise ValueError(f"erratum for {entry['stable_key']}: sha256 must be 64 lowercase hex digits")
     return entries

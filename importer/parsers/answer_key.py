@@ -189,9 +189,7 @@ class AnswerKeyParser:
                 if len(answer) == 1 and answer.upper() in "ABCDE":
                     entry = AnswerEntry(number=number, letter=answer.upper(), language="pt-BR", page=index + 1)
                 elif _strip_accents(answer).lower().startswith("anulad"):
-                    entry = AnswerEntry(
-                        number=number, letter=None, language="pt-BR", page=index + 1, cancelled=True
-                    )
+                    entry = AnswerEntry(number=number, letter=None, language="pt-BR", page=index + 1, cancelled=True)
                 else:
                     continue
                 seen.add(number)

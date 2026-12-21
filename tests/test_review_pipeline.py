@@ -417,9 +417,7 @@ def _misfiled_second_application(db, *, shared_with_regular: bool = False):
     question = Question(year=2016, application="regular", content_hash="second", status="published")
     db.add(question)
     db.flush()
-    db.add(
-        QuestionOccurrence(question_id=question.id, booklet_id=misfiled.id, source_document_id=prova.id, number=1)
-    )
+    db.add(QuestionOccurrence(question_id=question.id, booklet_id=misfiled.id, source_document_id=prova.id, number=1))
     if shared_with_regular:
         db.add(QuestionOccurrence(question_id=question.id, booklet_id=regular.id, number=7))
     db.flush()

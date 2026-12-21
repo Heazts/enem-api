@@ -161,9 +161,7 @@ def facets(filters: QuestionFilters = Depends(filter_params), db: Session = Depe
                     # its exam was catalogued with.
                     **dict(
                         db.execute(
-                            select(Exam.application, Exam.application_label).where(
-                                Exam.application_label.is_not(None)
-                            )
+                            select(Exam.application, Exam.application_label).where(Exam.application_label.is_not(None))
                         ).all()
                     ),
                     "regular": "Aplicação regular",

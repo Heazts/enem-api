@@ -105,9 +105,7 @@ def _stale_booklets(session: Session, keys: set[str], readable_years: set[int]) 
     return [(booklet, year) for booklet, year in rows if year in readable_years and booklet.stable_key not in keys]
 
 
-def _renames(
-    session: Session, metadata_dir: Path
-) -> tuple[list[tuple[ExamBooklet, BookletTarget]], list[dict]]:
+def _renames(session: Session, metadata_dir: Path) -> tuple[list[tuple[ExamBooklet, BookletTarget]], list[dict]]:
     """Stale booklets whose single exam PDF is catalogued under another key.
 
     Returns the renames and the booklets that look renamed but cannot be moved
@@ -305,7 +303,9 @@ def prune_stale_booklets(
     # A renamed booklet is moved by rekey_renamed_booklets, never deleted here:
     # deleting it would give its questions new ids on the next import.
     renamed = {booklet.id: target.stable_key for booklet, target in _renames(session, metadata_dir)[0]}
-    stale = [(booklet, year) for booklet, year in _stale_booklets(session, keys, readable_years) if booklet.id not in renamed]
+    stale = [
+        (booklet, year) for booklet, year in _stale_booklets(session, keys, readable_years) if booklet.id not in renamed
+    ]
     stale_ids = {booklet.id for booklet, _ in stale}
 
     occurrences = (
