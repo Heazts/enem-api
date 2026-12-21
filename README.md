@@ -512,6 +512,22 @@ como se fosse universal — **errado em 4 das 5 questões**. Aqui o extractor de
 chaveado por `(question_id, language)`; e o parser de gabarito lê a tabela como fluxo de tokens,
 derivando a estrutura de uma ou duas colunas **dos dados**, em vez de assumi-la.
 
+### Marcador de questão que engana
+
+Três PDFs trazem um "QUESTÃO N" que não pode ser lido ao pé da letra:
+
+- **PPL 2010, caderno 7:** "Questão 91" é "Questão 9" mais um "1" solto na mesma linha. O 9 ficava fora
+  da faixa 91–95, encerrava o bloco de espanhol, e as questões 92–95 viravam português. Os dígitos só
+  são juntados quando a faixa impressa no cabeçalho confirma: o número lido está fora dela e o número
+  completo está dentro.
+- **2022, caderno Amarelo:** há um "QUESTÃO 06" invisível sob a tirinha da questão 05 de inglês. Ela
+  era cortada em duas, e a segunda metade foi publicada como questão 6, com a letra da questão 6 (D em
+  vez de B). Entre os cabeçalhos de inglês e de espanhol só cabem números da faixa do bloco, então um
+  marcador fora dela é ignorado enquanto a questão aberta não tem as cinco alternativas.
+- **PPL 2016, caderno 10:** o arquivo contém o caderno inteiro duas vezes, e a capa da segunda cópia
+  entrava na alternativa E da questão 90. Uma página de instruções sem marcador de questão encerra a
+  questão aberta.
+
 ### Identidade da questão não inclui o número
 
 Cada cor de caderno renumera as mesmas questões. Verificado nos cadernos reais de 2024: a questão
@@ -793,8 +809,8 @@ ser protegido pela configuração `API_KEY_ENABLED`.
 
 ## Próximos passos sugeridos
 
-1. **Bloco de espanhol do PPL 2010 (caderno 7)**: as questões 92–95 saem como `pt-BR` e ficam em
-   revisão; o cabeçalho do bloco não é reconhecido.
+1. **Ano do rodapé colado na alternativa E** ("... grau de liberdade. 2010") em 427 questões de 2010 e
+   2013–2017. Corrigir muda o hash de conteúdo, então a atualização precisa preservar os ids.
 2. **Acoplar OCR** às fórmulas em fontes de símbolo e às páginas sem camada de texto. O resultado
    tem de entrar marcado como transcrição automática, com confiança própria, nunca como leitura
    direta do PDF.

@@ -315,6 +315,70 @@ class ExtractedQuestion:
         return content_hash(year, self.language, self.statement, [a.text for a in self.alternatives])
 
 
+# The instructions printed on a booklet's cover.
+COVER_INSTRUCTIONS_RE = re.compile(r"^LEIA\s+ATENTAMENTE\s+(?:AS|ESTAS)\s+(?:SEGUINTES\s+)?INSTRU[CÇ][OÕ]ES", re.IGNORECASE)
+
+
+def _is_marker(text: str) -> bool:
+    return bool(QUESTION_RE.match(text) or QUESTION_WORD_RE.match(text))
+
+
+def _cover_pages(lines: list[Line]) -> set[int]:
+    """Pages that hold the cover instructions and no question.
+
+    One 2016 PPL file contains the whole booklet twice. The second cover follows
+    question 90 of the first copy and became part of its last alternative.
+    """
+    covers = {line.page for line in lines if COVER_INSTRUCTIONS_RE.match(line.text.strip())}
+    return covers - {line.page for line in lines if _is_marker(line.text.strip())}
+
+
+def _language_block_gaps(lines: list[Line]) -> dict[int, tuple[int, int]]:
+    """Line index -> range, for the lines between the two foreign-language headings.
+
+    The block is printed once per language under the same numbers, back to back,
+    so between "91 a 95 (opção inglês)" and "91 a 95 (opção espanhol)" there is
+    nothing but questions 91 to 95.
+    """
+    headings = []
+    for index, line in enumerate(lines):
+        text = line.text.strip()
+        match = LANGUAGE_SECTION_RE.search(text) if len(text) < 60 else None
+        if match and match.group(3) and _strip_accents(match.group(3)).lower() in LANGUAGE_CODES:
+            headings.append((index, _strip_accents(match.group(3)).lower(), (int(match.group(1)), int(match.group(2)))))
+    gaps: dict[int, tuple[int, int]] = {}
+    for (start, first, first_range), (end, second, second_range) in zip(headings, headings[1:], strict=False):
+        if first != second and first_range == second_range:
+            gaps.update(dict.fromkeys(range(start + 1, end), first_range))
+    return gaps
+
+
+def _split_marker_number(
+    lines: list[Line], index: int, number: int, printed_range: tuple[int, int] | None
+) -> int | None:
+    """The whole number of a marker whose last digits sit in a separate text run.
+
+    The 2010 PPL blue booklet prints "Questão 91" as "Questão 9" plus a detached
+    "1" on the same baseline. Read alone, 9 falls outside the block's range, so
+    the Spanish block ended there and its other questions became Portuguese. The
+    digits are joined only when the range printed in the heading settles it: the
+    number as read is outside it and the joined number is inside.
+    """
+    if printed_range is None or printed_range[0] <= number <= printed_range[1] or index + 1 >= len(lines):
+        return None
+    marker, rest = lines[index], lines[index + 1]
+    digits = rest.text.strip()
+    if (
+        not re.fullmatch(r"[0-9]{1,2}", digits)
+        or (rest.page, rest.column) != (marker.page, marker.column)
+        or abs(rest.y - marker.y) > 2
+        or rest.x <= marker.x
+    ):
+        return None
+    joined = int(f"{number}{digits}")
+    return joined if printed_range[0] <= joined <= printed_range[1] else None
+
+
 def build_line_stream(blocks: list[TextBlock]) -> list[Line]:
     """Explode layout-ordered blocks into a line stream, preserving position."""
     lines: list[Line] = []
@@ -518,9 +582,18 @@ class QuestionExtractor:
             alternatives = []
             raw_lines = []
 
+        cover_pages = _cover_pages(lines)
+        language_block_gaps = _language_block_gaps(lines)
+
         for index, line in enumerate(lines):
             text = line.text
             stripped = text.strip()
+
+            if line.page in cover_pages and (current is not None or questions):
+                if current is not None:
+                    flush(line)
+                    section_breaks.append((line.page, line.column, line.y))
+                continue
 
             notice = FOREIGN_LANGUAGE_NOTICE_RE.search(stripped)
             if notice:
@@ -626,10 +699,29 @@ class QuestionExtractor:
                         question_match = number_match
                         consumed.add(index + offset)
                         break
+            block_range = language_block_gaps.get(index)
+            if (
+                question_match
+                and block_range is not None
+                and not block_range[0] <= int(question_match.group(1)) <= block_range[1]
+                and _split_marker_number(lines, index, int(question_match.group(1)), block_range) is None
+                and current is not None
+                and len(alternatives) < 5
+            ):
+                # The 2022 yellow booklet hides a leftover "QUESTÃO 06" under the
+                # comic strip of English question 05. Taken at face value it cut
+                # the question in two and gave the second half the key of the
+                # real question 6. "Fewer than five" rather than "none": the
+                # strip's "A TERRIBLE BLOODLUST!" reads as an alternative A.
+                continue
             if question_match:
                 flush(line)
                 skipping_trailing = False
                 number = int(question_match.group(1))
+                whole_number = _split_marker_number(lines, index, number, language_range or plain_range)
+                if whole_number is not None:
+                    number = whole_number
+                    consumed.add(index + 1)
                 if language_range and not (language_range[0] <= number <= language_range[1]):
                     language = "pt-BR"
                     language_range = None

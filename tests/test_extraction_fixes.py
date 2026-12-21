@@ -360,3 +360,88 @@ def test_portuguese_question_is_not_given_the_english_letter_of_a_dual_number():
 
     assert ImportPipeline._key_entry(question(95), key) is None
     assert ImportPipeline._key_entry(question(94), key).letter == "C"
+
+
+def _split_marker_booklet(detached: str, *, detached_y: float) -> list[TextBlock]:
+    """2010 PPL blue: "Questão 91" is "Questão 9" plus a "1" in its own text run."""
+
+    def at(text: str, y: float, x: float = 30) -> TextBlock:
+        return TextBlock(page=1, column=0, x0=x, y0=y, x1=280, y1=y + 4, text=text)
+
+    return [
+        at("Questões de 91 a 95 (opção espanhol)", 0),
+        at("Questão 9 ", 5),
+        at(detached, detached_y, x=85),
+        at("La cueca es la danza nacional de Chile, enunciado largo.", 10),
+        _alternatives_at(15, page=1, column=0),
+        at("Questão 92", 20),
+        at("El sistema que se ha estado utilizando, enunciado largo.", 25),
+        _alternatives_at(30, page=1, column=0),
+    ]
+
+
+def test_marker_number_split_in_two_runs_is_joined_and_keeps_the_language():
+    questions = extract(_split_marker_booklet("1", detached_y=5.1))
+
+    assert [(q.number, q.language) for q in questions] == [(91, "es"), (92, "es")]
+    assert questions[0].statement.startswith("La cueca")
+
+
+def test_a_number_is_not_joined_from_another_line_or_outside_the_printed_range():
+    below = extract(_split_marker_booklet("1", detached_y=9))
+    outside = extract(_split_marker_booklet("7", detached_y=5.1))
+
+    assert below[0].number == 9
+    assert outside[0].number == 9
+
+
+def _at(text: str, y: float, *, page: int = 1) -> TextBlock:
+    return TextBlock(page=page, column=0, x0=30, y0=y, x1=280, y1=y + 4, text=text)
+
+
+def test_hidden_marker_inside_the_english_block_does_not_cut_the_question():
+    """2022 yellow: a "QUESTÃO 06" lies under the comic strip of English question 05."""
+    questions = extract(
+        [
+            _at("Questões de 01 a 05 (opção: inglês)", 0),
+            _at("QUESTÃO 05", 5),
+            _at("BEYOND THE CASTLE IS A HIGH WALL WITH NO GATE", 10),
+            _at("A TERRIBLE BLOODLUST!", 12),
+            _at("QUESTÃO 06", 15),
+            _at("Nessa tirinha, o comportamento da mulher expressa", 20),
+            _alternatives_at(25, page=1, column=0),
+            _at("Questões de 01 a 05 (opção: espanhol)", 30),
+            _at("QUESTÃO 05", 35),
+            _at("Enunciado en español suficientemente largo para validar.", 40),
+            _alternatives_at(45, page=1, column=0),
+            _at("QUESTÃO 06", 50),
+            _at("Enunciado em português suficientemente longo para validar.", 55),
+            _alternatives_at(60, page=1, column=0),
+        ]
+    )
+
+    assert [(q.number, q.language) for q in questions] == [(5, "en"), (5, "es"), (6, "pt-BR")]
+    assert "BEYOND THE CASTLE" in questions[0].statement
+    assert "Nessa tirinha" in questions[0].statement
+    assert "TERRIBLE BLOODLUST" in questions[0].statement
+    assert [a.text for a in questions[0].alternatives] == ["um.", "dois.", "três.", "quatro.", "cinco."]
+
+
+def test_second_cover_inside_the_file_does_not_join_the_last_alternative():
+    """One 2016 PPL file holds the booklet twice; the second cover follows question 90."""
+    cover = [
+        _at("EXAME NACIONAL DO ENSINO MÉDIO", 5, page=2),
+        _at("LEIA ATENTAMENTE AS INSTRUÇÕES SEGUINTES:", 10, page=2),
+        _at("Este CADERNO DE QUESTÕES contém 90 questões.", 15, page=2),
+    ]
+    question = [
+        _at("QUESTÃO 90", 5),
+        _at("Enunciado em português suficientemente longo para validar.", 10),
+        _alternatives_at(15, page=1, column=0),
+    ]
+    first_cover = [_at("LEIA ATENTAMENTE AS INSTRUÇÕES SEGUINTES:", 1, page=0)]
+
+    questions = extract(first_cover + question + cover)
+
+    assert [q.number for q in questions] == [90]
+    assert questions[0].alternatives[-1].text == "cinco."
