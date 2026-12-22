@@ -12,13 +12,21 @@ Two rules shape these models:
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import Any, Generic, Literal, TypeVar
+from datetime import datetime, timezone
+from typing import Annotated, Any, Generic, Literal, TypeVar
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 T = TypeVar("T")
+
+
+def _as_utc(value: datetime) -> datetime:
+    """Every stored date-time is UTC, but SQLite gives it back without saying so."""
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+UtcDateTime = Annotated[datetime, AfterValidator(_as_utc)]
 
 
 class Pagination(BaseModel):
@@ -96,7 +104,7 @@ class ClassifiedDiscipline(BaseModel):
     source_document_id: str | None = None
     source_page: int | None = None
     verified_by: str | None = None
-    verified_at: datetime | None = None
+    verified_at: UtcDateTime | None = None
 
 
 class ClassifiedTopic(BaseModel):
@@ -112,7 +120,7 @@ class ClassifiedTopic(BaseModel):
     source_document_id: str | None = None
     source_page: int | None = None
     verified_by: str | None = None
-    verified_at: datetime | None = None
+    verified_at: UtcDateTime | None = None
 
 
 class ClassifiedSkill(BaseModel):
@@ -127,7 +135,7 @@ class ClassifiedSkill(BaseModel):
     source_document_id: str | None = None
     source_page: int | None = None
     verified_by: str | None = None
-    verified_at: datetime | None = None
+    verified_at: UtcDateTime | None = None
 
 
 class QuestionResponseStats(BaseModel):
@@ -192,7 +200,7 @@ class SourceOut(BaseModel):
     original_filename: str | None
     document_sha256: str | None
     page: int | None
-    retrieved_at: datetime | None
+    retrieved_at: UtcDateTime | None
     is_official: bool
     license_note: str | None = None
     redistributable: bool | None = None
@@ -229,14 +237,14 @@ class QuestionBase(BaseModel):
     cancelled: bool
     difficulty: DifficultyOut
     has_image: bool
-    has_source_text: bool
+    has_source_text: bool = Field(description='The text contains "Disponível em", the way the exam credits a source')
     status: str
     data_quality_score: float | None
     extraction_confidence: float | None
     occurrences: list[OccurrenceOut] = Field(default_factory=list)
     source: SourceOut | None = None
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
+    created_at: UtcDateTime | None = None
+    updated_at: UtcDateTime | None = None
 
 
 class QuestionPublic(QuestionBase):
@@ -399,7 +407,7 @@ class DatasetOut(BaseModel):
     source_documents: int
     exams: int
     years_available: list[int]
-    last_updated_at: datetime | None
+    last_updated_at: UtcDateTime | None
 
 
 class StatsOut(BaseModel):
