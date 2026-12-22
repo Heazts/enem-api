@@ -202,8 +202,7 @@ evidência; a classificação da questão **não** é marcada como atribuição 
 a chave completa uma única vez. Não compartilhe nem registre a saída do terminal.
 Antes de aplicar a quarentena, crie um backup com `python -m scripts.backup_database`.
 O relatório de `verify-questions` cobre estrutura, serialização, gabarito, procedência e arquivos
-locais; ele não substitui a conferência visual e textual contra os PDFs oficiais. Veja
-[`docs/QUESTION_AUDIT_2026-12-05.md`](docs/QUESTION_AUDIT_2026-12-05.md).
+locais; ele não substitui a conferência visual e textual contra os PDFs oficiais.
 
 ### Backup local
 
