@@ -323,8 +323,8 @@ def cmd_issue_key(args: argparse.Namespace) -> int:
     from app.security.api_keys import issue_api_key
 
     name = args.name.strip()
-    if not name or len(name) > 160:
-        raise ValueError("key name must contain 1-160 characters")
+    if not name or len(name) > 120:  # what the review log keeps of it
+        raise ValueError("key name must contain 1-120 characters")
     scopes = [scope.strip() for scope in args.scopes.split(",") if scope.strip()]
     allowed_scopes = {"read", "write", "admin"}
     if not scopes or len(set(scopes)) != len(scopes) or not set(scopes) <= allowed_scopes:

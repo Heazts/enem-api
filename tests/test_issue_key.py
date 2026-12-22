@@ -4,6 +4,8 @@ import json
 from argparse import Namespace
 from types import SimpleNamespace
 
+import pytest
+
 from importer.__main__ import cmd_issue_key
 
 
@@ -26,3 +28,8 @@ def test_admin_key_cli_prints_a_verifiable_key_once(session, capsys, monkeypatch
     )
     assert record is not None
     assert record.name == "review key"
+
+
+def test_a_name_the_review_log_cannot_hold_is_refused():
+    with pytest.raises(ValueError, match="1-120"):
+        cmd_issue_key(Namespace(name="x" * 121, scopes="admin"))
