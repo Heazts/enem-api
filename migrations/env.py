@@ -12,7 +12,8 @@ from app.models import entities  # noqa: F401
 config = context.config
 settings = get_settings()
 config.set_main_option("sqlalchemy.url", settings.database_url.replace("%", "%%"))
-if config.config_file_name is not None:
+# init_db() runs the migrations inside the application, whose logging must stay as it is.
+if config.config_file_name is not None and config.attributes.get("configure_logging", True):
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
@@ -36,8 +37,13 @@ def run_migrations_online() -> None:
         poolclass=pool.NullPool,
     )
     with connectable.connect() as connection:
-        context.configure(connection=connection, target_metadata=target_metadata)
+        # One transaction for everything, on SQLite too: an interrupted run leaves no half-built
+        # database, and the disk is synced once instead of after each statement.
+        context.configure(connection=connection, target_metadata=target_metadata, transactional_ddl=True)
         with context.begin_transaction():
+            if connection.dialect.name == "sqlite":
+                # Python's driver does not open a transaction by itself before DDL.
+                connection.exec_driver_sql("BEGIN")
             context.run_migrations()
 
 
