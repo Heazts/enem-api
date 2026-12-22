@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import re
+from collections import defaultdict
+from collections.abc import Sequence
+from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
@@ -29,7 +32,7 @@ from app.schemas.v1 import (
     QuestionReviewDecisionRequest,
     ReviewQuestionOut,
 )
-from app.services.questions import current_id, serialize_questions
+from app.services.questions import current_id, load_full, serialize_questions
 from importer.text_quality import is_undecodable
 from importer.validators.question_validator import FIRST_YEAR_WITH_AREAS
 
@@ -37,23 +40,57 @@ router = APIRouter(prefix="/admin", tags=["admin"])
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 
-def _verified_document(session: Session, document_id: str | None) -> SourceDocument | None:
-    if not document_id:
-        return None
-    document = session.scalar(
-        select(SourceDocument).options(selectinload(SourceDocument.source)).where(SourceDocument.id == document_id)
+def _verified_documents(session: Session, document_ids: set[str | None]) -> dict[str, SourceDocument]:
+    """The official documents with a usable hash among the given ids."""
+    documents = session.scalars(
+        select(SourceDocument).options(selectinload(SourceDocument.source)).where(SourceDocument.id.in_(document_ids))
     )
-    if (
-        document is None
-        or document.source is None
-        or not document.source.is_official
-        or not SHA256_RE.fullmatch(document.sha256 or "")
-    ):
-        return None
-    return document
+    return {
+        document.id: document
+        for document in documents
+        if document.source is not None and document.source.is_official and SHA256_RE.fullmatch(document.sha256 or "")
+    }
 
 
-def _question_flags(session: Session, question: Question) -> list[str]:
+def _verified_document(session: Session, document_id: str | None) -> SourceDocument | None:
+    return _verified_documents(session, {document_id}).get(document_id)
+
+
+def _flags_by_question(session: Session, questions: Sequence[Question]) -> dict[str, list[str]]:
+    """What keeps each question from being published, loaded once for all of them."""
+    question_ids = [question.id for question in questions]
+    alternatives: dict[str, list[QuestionAlternative]] = defaultdict(list)
+    for item in session.scalars(select(QuestionAlternative).where(QuestionAlternative.question_id.in_(question_ids))):
+        alternatives[item.question_id].append(item)
+    answers = {
+        (answer.question_id, answer.language): answer
+        for answer in session.scalars(
+            select(AnswerKey).where(
+                AnswerKey.question_id.in_(question_ids),
+                AnswerKey.is_official.is_(True),
+                AnswerKey.letter.is_not(None),
+            )
+        )
+    }
+    documents = _verified_documents(
+        session,
+        {answer.source_document_id for answer in answers.values()}
+        | {occurrence.source_document_id for question in questions for occurrence in question.occurrences},
+    )
+    return {
+        question.id: _flags_of(
+            question, alternatives[question.id], answers.get((question.id, question.language)), documents
+        )
+        for question in questions
+    }
+
+
+def _flags_of(
+    question: Question,
+    alternatives: list[QuestionAlternative],
+    answer: AnswerKey | None,
+    documents: dict[str, SourceDocument],
+) -> list[str]:
     flags: list[str] = []
     statement = question.statement_plain_text or ""
     if len(statement.strip()) < 20:
@@ -64,41 +101,41 @@ def _question_flags(session: Session, question: Question) -> list[str]:
     if question.area_id is None and question.year >= FIRST_YEAR_WITH_AREAS:
         flags.append("area_missing")
 
-    alternatives = list(
-        session.scalars(select(QuestionAlternative).where(QuestionAlternative.question_id == question.id))
-    )
     letters = {item.letter for item in alternatives}
     if len(alternatives) != 5 or letters != set("ABCDE"):
         flags.append("alternatives_incomplete")
     if any(not (item.text_plain or "").strip() and item.asset_id is None for item in alternatives):
         flags.append("alternative_content_missing")
+    if any(is_undecodable(item.text_plain) for item in alternatives):
+        flags.append("alternative_undecodable")
 
-    answer = session.scalar(
-        select(AnswerKey).where(
-            AnswerKey.question_id == question.id,
-            AnswerKey.language == question.language,
-            AnswerKey.is_official.is_(True),
-            AnswerKey.letter.is_not(None),
-        )
-    )
     if answer is None:
         flags.append("official_answer_missing")
     elif answer.letter not in letters:
         flags.append("answer_not_in_alternatives")
-    elif _verified_document(session, answer.source_document_id) is None:
+    elif answer.source_document_id not in documents:
         flags.append("answer_source_unverified")
 
-    has_verified_occurrence = False
-    for occurrence in question.occurrences:
-        document = _verified_document(session, occurrence.source_document_id)
-        if document is not None and document.kind == "prova" and occurrence.page is not None:
-            has_verified_occurrence = True
-            break
-    if not has_verified_occurrence:
+    # Each booklet's key is a statement of its own about the question.
+    official_letters = {occurrence.official_letter for occurrence in question.occurrences}
+    official_letters.add(answer.letter if answer else None)
+    if len(official_letters - {None}) > 1 or "ANSWER_CONFLICT" in (question.review_reasons or []):
+        flags.append("answer_conflict")
+
+    if not any(
+        occurrence.page is not None
+        and occurrence.source_document_id in documents
+        and documents[occurrence.source_document_id].kind == "prova"
+        for occurrence in question.occurrences
+    ):
         flags.append("question_source_unverified")
     if question.cancelled:
         flags.append("question_cancelled")
     return flags
+
+
+def _question_flags(session: Session, question: Question) -> list[str]:
+    return _flags_by_question(session, [question])[question.id]
 
 
 def _snapshot(session: Session, question: Question) -> dict:
@@ -113,6 +150,7 @@ def _snapshot(session: Session, question: Question) -> dict:
     return {
         "status": question.status,
         "review_status": question.review_status,
+        "review_reasons": question.review_reasons,
         "area_id": question.area_id,
         "statement_plain_text": question.statement_plain_text,
         "alternatives": [
@@ -158,18 +196,14 @@ def review_queue(
         count_statement = count_statement.where(Question.year == year)
 
     total = int(db.scalar(count_statement) or 0)
-    questions = db.scalars(
-        statement.options(
-            selectinload(Question.alternatives),
-            selectinload(Question.occurrences),
-            selectinload(Question.answer_keys),
-            selectinload(Question.assets),
-        )
-        .order_by(Question.data_quality_score.asc().nulls_first(), Question.year.desc(), Question.id)
+    questions = load_full(
+        db,
+        statement.order_by(Question.data_quality_score.asc().nulls_first(), Question.year.desc(), Question.id)
         .offset(page_params.offset)
-        .limit(page_params.limit)
-    ).all()
+        .limit(page_params.limit),
+    )
     serialized = serialize_questions(db, questions, include_answer=True)
+    flags = _flags_by_question(db, questions)
     report_counts = (
         dict(
             db.execute(
@@ -190,14 +224,14 @@ def review_queue(
             language=question.language,
             status=question.status,
             review_status=question.review_status,
-            area_slug=db.scalar(select(Area.slug).where(Area.id == question.area_id)) if question.area_id else None,
+            area_slug=item.area.slug if item.area else None,
             statement=item.statement,
             alternatives=item.alternatives,
             official_answer=item.correct_answer,
             source_url=item.source.url if item.source else None,
             source_sha256=item.source.document_sha256 if item.source else None,
             source_page=item.source.page if item.source else None,
-            flags=_question_flags(db, question),
+            flags=flags[question.id],
             review_reasons=list(question.review_reasons or []),
             report_count=int(report_counts.get(question.id, 0)),
         )
@@ -318,6 +352,12 @@ def decide_question_review(
                 )
             answer.source_document_id = answer_document.id
             answer.source_page = payload.answer_source_page
+        elif answer.letter != payload.answer_letter:
+            raise ApiError(
+                422,
+                "ANSWER_SOURCE_REQUIRED",
+                "A changed official answer requires a verified source document and page",
+            )
         answer.letter = payload.answer_letter
 
     if payload.decision == "publish":
@@ -325,6 +365,9 @@ def decide_question_review(
         if question.cancelled:
             raise ApiError(409, "QUESTION_CANCELLED", "A cancelled question cannot be published")
         flags = _question_flags(db, question)
+        if payload.answer_source_document_id is not None:
+            # The reviewer states which letter is right and the document that says so.
+            flags = [flag for flag in flags if flag != "answer_conflict"]
         if flags:
             raise ApiError(
                 409,
@@ -334,6 +377,9 @@ def decide_question_review(
             )
         question.status = "published"
         question.review_status = "approved"
+        question.review_reasons = None
+        question.reviewed_by = api_key.name
+        question.reviewed_at = datetime.now(timezone.utc)
     elif payload.decision == "reject":
         question.status = "rejected"
         question.review_status = "rejected"
@@ -368,6 +414,8 @@ def decide_question_review(
     )
     db.commit()
     db.refresh(question)
+    if payload.decision != "publish":
+        flags = _question_flags(db, question)
 
     return Envelope(
         data=QuestionReviewDecisionOut(
@@ -375,7 +423,7 @@ def decide_question_review(
             status=question.status,
             review_status=question.review_status,
             version=version,
-            flags=_question_flags(db, question),
+            flags=flags,
         )
     )
 

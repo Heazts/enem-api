@@ -13,10 +13,10 @@ Two rules shape these models:
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Generic, Literal, TypeVar
+from typing import Annotated, Any, Generic, Literal, TypeVar
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 T = TypeVar("T")
 
@@ -431,14 +431,21 @@ class StatsOut(BaseModel):
     questions_by_status: dict[str, int]
 
 
+MAX_SIMULATION_QUESTIONS = 180
+
+_DropRepeats = AfterValidator(lambda values: list(dict.fromkeys(values)))
+_Slugs = Annotated[list[Annotated[str, Field(max_length=120)]], Field(max_length=50), _DropRepeats]
+_Years = Annotated[list[Annotated[int, Field(ge=1998, le=2100)]], Field(max_length=50), _DropRepeats]
+_QuestionIds = Annotated[list[Annotated[str, Field(max_length=36)]], Field(max_length=5000), _DropRepeats]
+
+
 class SimulationRequest(BaseModel):
-    questions: int = Field(default=45, ge=1, le=180)
-    areas: list[str] | None = None
-    years: list[int] | None = None
-    disciplines: list[str] | None = None
-    languages: list[str] | None = None
-    exclude_ids: list[str] | None = None
-    include_answers: bool = False
+    questions: int = Field(default=45, ge=1, le=MAX_SIMULATION_QUESTIONS)
+    areas: _Slugs | None = None
+    years: _Years | None = None
+    disciplines: _Slugs | None = None
+    languages: _Slugs | None = None
+    exclude_ids: _QuestionIds | None = None
     seed: int | None = None
 
 
@@ -455,7 +462,7 @@ class SimulationGradeAnswer(BaseModel):
 
 
 class SimulationGradeRequest(BaseModel):
-    answers: list[SimulationGradeAnswer] = Field(min_length=1, max_length=90)
+    answers: list[SimulationGradeAnswer] = Field(min_length=1, max_length=MAX_SIMULATION_QUESTIONS)
 
     @model_validator(mode="after")
     def question_ids_are_unique(self) -> SimulationGradeRequest:
