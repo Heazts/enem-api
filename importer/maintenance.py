@@ -36,34 +36,14 @@ from app.models.entities import (
     ExamBooklet,
     Question,
     QuestionAsset,
-    QuestionAttempt,
-    QuestionDiscipline,
     QuestionOccurrence,
-    QuestionReport,
-    QuestionSkill,
-    QuestionSolution,
-    QuestionStatistic,
-    QuestionTopic,
-    QuestionVersion,
     SourceDocument,
 )
 from importer.catalog import DEFAULT_METADATA_DIR, available_years, load_year
 from importer.pipeline import BookletTarget
+from importer.question_history import questions_with_history
 
 ACTOR = "catalog-maintenance"
-
-# Rows that record something about a question beyond what the importer derives
-# from the PDF. Deleting the question would orphan or destroy them.
-HISTORY_MODELS = (
-    QuestionVersion,
-    QuestionReport,
-    QuestionAttempt,
-    QuestionSolution,
-    QuestionStatistic,
-    QuestionDiscipline,
-    QuestionTopic,
-    QuestionSkill,
-)
 
 
 def catalogued_booklet_keys(
@@ -281,15 +261,6 @@ def rekey_renamed_booklets(
     return result
 
 
-def _questions_with_history(session: Session, question_ids: set[str]) -> set[str]:
-    found: set[str] = set()
-    if not question_ids:
-        return found
-    for model in HISTORY_MODELS:
-        found.update(session.scalars(select(model.question_id).where(model.question_id.in_(question_ids)).distinct()))
-    return found
-
-
 def prune_stale_booklets(
     session: Session,
     *,
@@ -330,7 +301,7 @@ def prune_stale_booklets(
         else set()
     )
     only_stale = touched - shared
-    protected = _questions_with_history(session, only_stale)
+    protected = questions_with_history(session, only_stale)
     deletable = only_stale - protected
     status_by_id = (
         dict(session.execute(select(Question.id, Question.status).where(Question.id.in_(only_stale))).all())

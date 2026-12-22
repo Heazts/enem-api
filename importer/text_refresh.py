@@ -64,7 +64,7 @@ def _read_edition(session: Session, exam: Exam, read: ReadBooklet) -> dict[tuple
     which of them the stored question is.
     """
     documents = session.execute(
-        select(ExamBooklet.id, SourceDocument.local_path)
+        select(ExamBooklet.id, SourceDocument.local_path, ExamBooklet.stable_key)
         .join(QuestionOccurrence, QuestionOccurrence.booklet_id == ExamBooklet.id)
         .join(SourceDocument, SourceDocument.id == QuestionOccurrence.source_document_id)
         .where(ExamBooklet.exam_id == exam.id, SourceDocument.local_path.is_not(None))
@@ -73,7 +73,7 @@ def _read_edition(session: Session, exam: Exam, read: ReadBooklet) -> dict[tuple
     ).all()
     found: dict[tuple[str, int, str], ExtractedQuestion] = {}
     ambiguous: set[tuple[str, int, str]] = set()
-    for booklet_id, path in documents:
+    for booklet_id, path, _ in documents:
         for reading in read(path):
             place = (booklet_id, reading.number, reading.language)
             first = found.setdefault(place, reading)

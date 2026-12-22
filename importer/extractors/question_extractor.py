@@ -28,7 +28,7 @@ import unicodedata
 from dataclasses import dataclass, field
 
 from importer import text_quality
-from importer.parsers.pdf_document import ExtractedImage, ParsedPdf, TextBlock
+from importer.parsers.pdf_document import ExtractedImage, PageInfo, ParsedPdf, TextBlock
 
 logger = logging.getLogger(__name__)
 
@@ -215,6 +215,18 @@ def content_hash(year: int, language: str, statement: str, alts: list[str]) -> s
     return hashlib.sha256(basis.encode("utf-8")).hexdigest()
 
 
+# Where the figure of an alternative is, in points: it may start a little to the
+# left of the letter, end that far above it or begin that far below it, and the
+# letters of one column line up this well.
+LABEL_OVERLAP = 8
+LABEL_REACH = 20
+LABEL_COLUMN_WIDTH = 10
+
+# The second column of questions starts at the middle of the page, or this close
+# to it.
+GUTTER = 12
+
+
 @dataclass(slots=True)
 class Line:
     page: int
@@ -285,6 +297,7 @@ class ExtractedQuestion:
     column: int
     y_start: float
     y_end: float
+    x_start: float | None = None
     images: list[ExtractedImage] = field(default_factory=list)
     section: str | None = None
     # Area declared by the booklet heading that precedes the question.
@@ -450,7 +463,7 @@ class QuestionExtractor:
         # Positions where a non-question section (the essay block) begins. On a
         # day-1 booklet this sits *between* the two areas rather than at the
         # end, so it is a gap to exclude, not a final boundary.
-        section_breaks: list[tuple[int, int, float]] = []
+        section_breaks: list[tuple[int, int, float, float]] = []
         skipping_trailing = False
         # Indices already consumed as part of a two-line question marker. The
         # number sits on its own line and must not also land in the statement.
@@ -581,6 +594,7 @@ class QuestionExtractor:
                 page_start=current["page"],
                 page_end=end_line.page if end_line else current["page"],
                 column=current["column"],
+                x_start=current["x"],
                 y_start=current["y"],
                 y_end=end_line.y if end_line else current["y"],
                 section=current["section"],
@@ -606,7 +620,7 @@ class QuestionExtractor:
                     flush(line)
                     # From the top of the page: a logo above the first line is
                     # not a figure of the question before it either.
-                    section_breaks.append((line.page, 0, 0.0))
+                    section_breaks.append((line.page, 0, 0.0, 0.0))
                 continue
 
             if SCRATCH_LABEL_RE.match(stripped):
@@ -655,7 +669,7 @@ class QuestionExtractor:
                 # "a Proposta de Redação" in its instructions, which would
                 # otherwise open a break before any question exists.
                 if questions:
-                    section_breaks.append((line.page, line.column, line.y))
+                    section_breaks.append((line.page, line.column, line.x, line.y))
                 continue
 
             if index in consumed:
@@ -761,6 +775,7 @@ class QuestionExtractor:
                     "language": question_language,
                     "page": line.page,
                     "column": line.column,
+                    "x": line.x,
                     "y": line.y,
                     "section": section,
                     "area_slug": marker_area or current_area,
@@ -884,6 +899,10 @@ class QuestionExtractor:
                     # belongs to it as well.
                     skipping_trailing = True
                     alternatives[-1].trailing.append(stripped)
+                    if SHARED_TEXT_HEADER_RE.match(stripped):
+                        # A figure below this heading belongs to the text that
+                        # the next questions share.
+                        section_breaks.append((line.page, line.column, line.x, line.y))
                     continue
                 if skipping_trailing:
                     alternatives[-1].trailing.append(stripped)
@@ -898,8 +917,9 @@ class QuestionExtractor:
         if self.attach_images:
             # What follows the last page with text is the back cover, and the
             # logo printed on it is not a figure of the last question.
-            section_breaks.append((max((line.page for line in lines), default=0) + 1, 0, 0.0))
-            self._attach_images(questions, parsed.images, section_breaks=section_breaks)
+            section_breaks.append((max((line.page for line in lines), default=0) + 1, 0, 0.0, 0.0))
+            layout = {page.number: page for page in parsed.pages}
+            self._attach_images(questions, parsed.images, section_breaks=section_breaks, layout=layout)
         return questions
 
     def _attach_images(
@@ -907,7 +927,8 @@ class QuestionExtractor:
         questions: list[ExtractedQuestion],
         images: list[ExtractedImage],
         *,
-        section_breaks: list[tuple[int, int, float]] | None = None,
+        section_breaks: list[tuple[int, int, float, float]] | None = None,
+        layout: dict[int, PageInfo] | None = None,
     ) -> None:
         """Assign each image to the question whose span contains it.
 
@@ -920,30 +941,50 @@ class QuestionExtractor:
         such a break belongs to the interrupting section, not to the question -
         without this, the essay figures are attributed to the question that
         happens to precede them.
+
+        The columns are those of the page, given in ``layout``: a page printed
+        in a single column has no second one, whatever its figures' places.
         """
         if not images or not questions:
             return
-        breaks = sorted(section_breaks or [])
+        layout = layout or {}
+
+        def place(page: int, column: int, x: float | None, y: float) -> tuple[int, int, float]:
+            """Where something is in reading order."""
+            info = layout.get(page)
+            if info is None or x is None:
+                return (page, column, y)
+            return (page, int(not info.single_column and x >= info.width / 2 - GUTTER), y)
+
+        breaks = sorted(place(*brk) for brk in section_breaks or [])
 
         def span_key(q: ExtractedQuestion) -> tuple[int, int, float]:
-            return (q.page_start, q.column, q.y_start)
+            return place(q.page_start, q.column, q.x_start, q.y_start)
 
         ordered = sorted(questions, key=span_key)
         for image in images:
-            position = (image.page, image.column, image.y0)
+            position = place(image.page, image.column, image.x0, image.y0)
+            image.column = position[1]
             target: ExtractedQuestion | None = None
             for question in ordered:
-                start = (question.page_start, question.column, question.y_start)
-                if position < start:
+                if position < span_key(question):
                     break
                 target = question
             if target is None:
                 continue
 
-            target_start = (target.page_start, target.column, target.y_start)
-            if any(target_start < brk <= position for brk in breaks):
+            if any(span_key(target) < brk <= position for brk in breaks):
                 continue
             target.images.append(image)
+
+        # The logo of the exam opens every area in 2009. No two questions of a
+        # booklet are about the same picture.
+        owners: dict[tuple, set[int]] = {}
+        for question in questions:
+            for image in question.images:
+                owners.setdefault(image.identity, set()).add(question.number)
+        for question in questions:
+            question.images = [image for image in question.images if len(owners[image.identity]) == 1]
 
         for question in questions:
             question.images = _in_reading_order(question.images)
@@ -954,34 +995,41 @@ class QuestionExtractor:
         """Match each empty (figure) alternative to the diagram beside its label.
 
         The booklet prints the letter immediately to the left of its figure, so
-        the correct image is the one on the same page whose box starts to the
-        right of the label and is closest to it vertically. Each image is
-        claimed at most once, and an alternative that finds nothing keeps a null
-        image rather than borrowing a neighbour's.
+        a figure belongs to the letter printed right before it. An alternative
+        that no figure belongs to keeps a null image rather than borrowing its
+        neighbour's.
         """
         for question in questions:
-            pending = [a for a in question.alternatives if not a.text.strip()]
-            if not pending:
-                continue
-            claimed: set[int] = set()
-            for alternative in pending:
-                if alternative.label_page is None:
+            for image in question.images:
+                owner = _letter_beside(image, question.alternatives)
+                if owner is None or owner.text.strip():
                     continue
-                best: ExtractedImage | None = None
-                best_distance = float("inf")
-                for image in question.images:
-                    if id(image) in claimed or image.page != alternative.label_page:
-                        continue
-                    if image.x1 < (alternative.label_x or 0):
-                        continue  # printed to the left of the label
-                    distance = abs(image.y0 - (alternative.label_y or 0))
-                    if distance < best_distance:
-                        best, best_distance = image, distance
-                # A figure sits beside its label; anything far away belongs to
-                # the statement instead.
-                if best is not None and best_distance <= 80:
-                    alternative.image = best
-                    claimed.add(id(best))
+                if owner.image is None or image.x0 < owner.image.x0:
+                    owner.image = image
+
+
+def _letter_beside(image: ExtractedImage, alternatives: list[ExtractedAlternative]) -> ExtractedAlternative | None:
+    """The alternative whose letter is printed right before a figure.
+
+    Letters with a text of their own count too: a figure beside one of them is
+    not the figure of the next letter down.
+    """
+    beside: list[tuple[ExtractedAlternative, float]] = []
+    for alternative in alternatives:
+        if alternative.label_page != image.page or alternative.label_x is None or alternative.label_y is None:
+            continue
+        distance = max(image.y0 - alternative.label_y, alternative.label_y - image.y1, 0)
+        if alternative.label_x <= image.x0 + LABEL_OVERLAP and distance <= LABEL_REACH:
+            beside.append((alternative, distance))
+    if not beside:
+        return None
+    # Alternatives can be printed in two or more columns: the nearest one counts.
+    nearest = max(alternative.label_x for alternative, _ in beside)
+    beside = [(a, distance) for a, distance in beside if nearest - a.label_x <= LABEL_COLUMN_WIDTH]
+    inside = [a for a, distance in beside if distance == 0]
+    if len(inside) > 1:
+        return None  # one picture that shows several alternatives belongs to none
+    return inside[0] if inside else min(beside, key=lambda pair: pair[1])[0]
 
 
 def _in_reading_order(images: list[ExtractedImage]) -> list[ExtractedImage]:
@@ -995,15 +1043,3 @@ def _in_reading_order(images: list[ExtractedImage]) -> list[ExtractedImage]:
         else:
             rows.append([image])
     return [image for row in rows for image in sorted(row, key=lambda i: i.x0)]
-
-
-def extraction_report(questions: list[ExtractedQuestion]) -> dict:
-    complete = [q for q in questions if q.has_full_alternatives]
-    return {
-        "questions": len(questions),
-        "with_all_five_alternatives": len(complete),
-        "incomplete": [q.number for q in questions if not q.has_full_alternatives],
-        "languages": sorted({q.language for q in questions}),
-        "with_images": len([q for q in questions if q.images]),
-        "numbers": sorted({q.number for q in questions}),
-    }

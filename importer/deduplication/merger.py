@@ -34,7 +34,7 @@ from app.models.entities import (
     QuestionTopic,
     QuestionVersion,
 )
-from importer.maintenance import HISTORY_MODELS
+from importer.question_history import HISTORY_MODELS
 
 ACTOR = "duplicate-merge"
 
@@ -212,6 +212,35 @@ def _join(session: Session, copy: Question, kept: Question, *, has_history: bool
     # What moved is no longer the copy's: read again what is left to delete with it.
     session.expire(copy)
     session.delete(copy)
+    session.flush()
+
+
+def replace_question(session: Session, old: Question, new: Question) -> None:
+    """Let the question a booklet prints now stand for the one it used to give.
+
+    A better extractor reads another text and so stores another question. What
+    people did with the old one, and its id, go over to the new one.
+    """
+    record = {"content_hash": old.content_hash, "status": old.status, "statement": old.statement_plain_text}
+    history = _move_history(session, old, new)
+    if history:
+        record["history"] = history
+    session.execute(update(QuestionAlias).where(QuestionAlias.question_id == old.id).values(question_id=new.id))
+    session.execute(update(Question).where(Question.duplicate_of_id == old.id).values(duplicate_of_id=None))
+    session.add(QuestionAlias(old_id=old.id, question_id=new.id))
+    session.add(
+        AuditLog(
+            actor="import",
+            action="question.supersede",
+            entity_type="question",
+            entity_id=old.id,
+            old_value=record,
+            new_value={"question_id": new.id, "reason": "the same place of the booklet reads differently now"},
+        )
+    )
+    session.flush()
+    session.expire(old)
+    session.delete(old)
     session.flush()
 
 

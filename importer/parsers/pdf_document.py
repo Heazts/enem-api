@@ -29,6 +29,7 @@ from __future__ import annotations
 import hashlib
 import io
 import logging
+import math
 import re
 from collections import Counter, defaultdict
 from collections.abc import Iterable
@@ -81,7 +82,14 @@ BROWSER_SAFE_EXTENSIONS = {"png", "jpeg", "jpg", "gif", "webp", "bmp"}
 # written, so the colorspace has to be identified by name.
 PNG_SAFE_COLORSPACES = {"DeviceGray", "DeviceRGB"}
 
-INK_TO_LIGHT = bytes(range(255, -1, -1))
+# Drawings the page is made of rather than photographs stored in it are cut from
+# the rendered page, at no more than this many pixels per point.
+MAX_ZOOM = 8.0
+
+# A line at least this long that starts and ends this far, in points, from the
+# middle of the page shows that the page is printed in a single column there.
+LONG_LINE_CHARS = 45
+ACROSS_THE_MIDDLE = 30
 
 # Colour spaces in which the numbers of an image mean what they mean outside the
 # PDF. In a Separation they are amounts of ink, so a JPEG taken out of the file
@@ -156,6 +164,7 @@ class PageInfo:
     height: float
     char_count: int
     has_text_layer: bool
+    single_column: bool = False
 
 
 @dataclass
@@ -340,6 +349,7 @@ class PdfDocumentParser:
                 )
 
                 raw_blocks = page.get_text("blocks")
+                parsed.pages[-1].single_column = _is_single_column(raw_blocks, mid_x)
                 fixes = recovered.for_page(number) if recovered is not None else None
                 rebuilt: set[int] = set()
                 if fixes:
@@ -468,13 +478,14 @@ class PdfDocumentParser:
                 key = (digest, *(round(value) for value in place.visible))
                 if key in out or (digest in boxes and not any(place.fills(box) for box in boxes[digest])):
                     continue
-                out[key] = self._drawn_image(doc, place, info, raw, digest, number, mid_x)
+                out[key] = self._drawn_image(doc, page, place, info, raw, digest, number, mid_x)
                 break
         return list(out.values())
 
     def _drawn_image(
         self,
         doc: pymupdf.Document,
+        page: pymupdf.Page,
         place: PlacedImage,
         info: tuple,
         raw: dict,
@@ -487,7 +498,10 @@ class PdfDocumentParser:
         shown = part is None or self._is_content(part.width, part.height)
         width, height = place.size
         data, ext, reason = raw["image"], raw.get("ext", "png"), None
-        if shown:
+        if shown and doc.xref_get_key(info[0], "ImageMask")[1] == "true":
+            data, width, height = _cut_from_page(page, place)
+            ext, reason = "png", "stencil"
+        elif shown:
             data, ext, reason = self._displayable(doc, info, raw)
             if part is not None or place.turns:
                 data, width, height, note = _as_drawn(data, part, place.turns)
@@ -521,9 +535,8 @@ class PdfDocumentParser:
 
         Serving the embedded stream verbatim is wrong whenever the PDF asks for
         it to be *interpreted*: a CMYK JPEG comes out with swapped colours, one
-        in a Separation comes out as a negative, and so does a stencil, which
-        only tells where the page gets ink. A ``/Decode [1 0]`` array means the
-        image is stored inverted, an SMask carries the transparency separately,
+        in a Separation comes out as a negative. A ``/Decode [1 0]`` array means
+        the image is stored inverted, an SMask carries the transparency separately,
         and JPEG 2000 does not render at all outside Safari. In each of those
         cases the faithful result is what the page displays, so the image is
         rendered through MuPDF and stored as PNG. Images with none of those
@@ -536,8 +549,6 @@ class PdfDocumentParser:
             reasons.append(f"format:{ext}")
         if raw.get("colorspace") not in (1, 3):
             reasons.append(f"colorspace:{raw.get('colorspace')}")
-        if doc.xref_get_key(xref, "ImageMask")[1] == "true":
-            reasons.append("stencil")
         if smask_xref:
             reasons.append("smask")
         try:
@@ -556,9 +567,7 @@ class PdfDocumentParser:
 
         try:
             pix = pymupdf.Pixmap(doc, xref)
-            if pix.colorspace is None:  # how much ink each point of a stencil gets
-                pix = pymupdf.Pixmap(pymupdf.csGRAY, pix.width, pix.height, pix.samples.translate(INK_TO_LIGHT), False)
-            elif pix.colorspace.name not in PNG_SAFE_COLORSPACES:
+            if pix.colorspace.name not in PNG_SAFE_COLORSPACES:
                 pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
             if smask_xref:
                 try:
@@ -592,6 +601,30 @@ class PdfDocumentParser:
         return [img for img in images if img.shown and img.sha256 not in furniture]
 
 
+def _is_single_column(blocks: list, mid_x: float) -> bool:
+    """True when most of the running text of a page crosses its middle."""
+    long = across = 0
+    for x0, _y0, x1, _y1, text, _number, kind in blocks:
+        lines = [line for line in text.splitlines() if len(line.strip()) >= LONG_LINE_CHARS] if kind == 0 else []
+        long += len(lines)
+        if x0 < mid_x - ACROSS_THE_MIDDLE and x1 > mid_x + ACROSS_THE_MIDDLE:
+            across += len(lines)
+    return long > 3 and across > 0.6 * long
+
+
+def _cut_from_page(page: pymupdf.Page, place: PlacedImage) -> tuple[bytes, int, int]:
+    """A stencil as the page shows it: PNG, its width and height.
+
+    A stencil only tells where the page gets ink. The colour of the ink, which
+    may be white, and what lies under it are found on the page alone.
+    """
+    width, height = place.size
+    area = max(place.area.width * place.area.height, 1.0)
+    zoom = min(max(math.sqrt(width * height / area), 1.0), MAX_ZOOM)
+    pixmap = page.get_pixmap(matrix=pymupdf.Matrix(zoom, zoom), clip=place.visible, alpha=False)
+    return pixmap.tobytes("png"), pixmap.width, pixmap.height
+
+
 TURN_NAMES = {
     Image.Transpose.TRANSPOSE: "sideways",
     Image.Transpose.FLIP_LEFT_RIGHT: "mirrored",
@@ -617,13 +650,3 @@ def _as_drawn(data: bytes, part: pymupdf.IRect | None, turns: list[Image.Transpo
 
 def page_text(parsed: ParsedPdf, page: int) -> str:
     return "\n".join(b.text for b in parsed.blocks if b.page == page)
-
-
-def summarize(parsed: ParsedPdf) -> dict:
-    return {
-        "pages": parsed.page_count,
-        "text_blocks": len(parsed.blocks),
-        "images": len(parsed.images),
-        "pages_needing_ocr": parsed.pages_needing_ocr,
-        "image_pages": sorted(Counter(i.page for i in parsed.images)),
-    }

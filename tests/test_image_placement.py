@@ -68,12 +68,13 @@ def _booklet(
     matrix: str = UPRIGHT,
     keys: dict[str, str] | None = None,
     samples: bytes | None = None,
+    under: str = "",
 ) -> Path:
     """Two questions per column on every page, and the scan on page 3.
 
     ``clip`` is the window the scan is drawn through, and ``again`` holds the
     windows of its further drawings. ``keys`` and ``samples`` replace what the
-    PDF says of the image and the pixels it holds.
+    PDF says of the image and the pixels it holds, and ``under`` is drawn before it.
     """
     doc = pymupdf.open()
     number = 0
@@ -100,7 +101,7 @@ def _booklet(
     for shown in (clip, *again):
         # PDF coordinates grow upwards.
         window = "" if shown is None else f"{shown.x0} {PAGE.height - shown.y1} {shown.width} {shown.height} re W n"
-        drawings.append(f"q {window}\n{drawing.replace(UPRIGHT, matrix)}\nQ")
+        drawings.append(f"q {window} {under}\n{drawing.replace(UPRIGHT, matrix)}\nQ")
     doc.update_stream(drawing_xref, "\n".join(drawings).encode())
     doc.save(path)
     doc.close()
@@ -275,9 +276,29 @@ def test_stencil_is_served_as_the_ink_it_leaves_on_the_page(tmp_path, decode):
     )
     (image,) = _read(path)[0]
 
-    assert _farthest_from_page(path, image) <= 6
-    assert (image.ext, image.rendered_reason) == ("png", "stencil,decode-array")
+    assert _farthest_from_page(path, image) <= 20  # its edges are drawn again
+    assert (image.ext, image.rendered_reason) == ("png", "stencil")
     assert Image.open(io.BytesIO(image.data)).convert("L").getextrema() == (0, 255)
+
+
+def test_stencil_in_white_ink_is_not_served_as_a_negative(tmp_path):
+    """2009, day 2: a scan painted black first, then the white of its paper through a stencil."""
+    drawing = Image.new("1", (500, 700), 1)
+    drawing.paste(0, (100, 100, 200, 300))
+    path = _booklet(
+        tmp_path / "exam.pdf",
+        clip=None,
+        picture=_encoded(drawing, "PNG"),
+        samples=drawing.tobytes(),
+        keys={"ImageMask": "true", "ColorSpace": "null", "BitsPerComponent": "1", "Decode": "[1 0]"},
+        under="0 0 0 rg 40 20 500 700 re f 1 1 1 rg",
+    )
+    (image,) = _read(path)[0]
+
+    shown = Image.open(io.BytesIO(image.data)).convert("L")
+    assert _farthest_from_page(path, image) <= 6
+    assert shown.getpixel((150, 200)) < 5, "the drawing is black"
+    assert shown.getpixel((400, 600)) > 250, "on white paper"
 
 
 def test_grey_jpeg_keeps_its_original_bytes(tmp_path):

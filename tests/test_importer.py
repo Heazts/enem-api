@@ -526,8 +526,6 @@ def test_intact_text_is_not_flagged_as_undecodable():
     for text in (
         "A ação do coração é medida em BPM, segundo a razão √3 ≅ 1,7 e x² ≥ 0.",
         "What is the author's main point? ¿Cómo está el niño? α + β = ∞",
-        "Uma única fórmula truncada \x03 no meio de um enunciado longo e legível "
-        "não deve reprovar a questão inteira, porque o texto continua utilizável.",
     ):
         assert not text_quality.is_undecodable(text), text[:40]
 
@@ -538,6 +536,13 @@ def test_glyph_ids_from_a_font_without_a_character_map_are_detected():
     assert text_quality.is_undecodable("\x0f\x10\x0b\x0c\x04\x0b\x17 \x03 \x10\x0b\x03 no porto.")
     # Poppler reports the same failure as U+FFFD instead of bogus codepoints.
     assert text_quality.is_undecodable("� � � 1,7 � � 1,3 abcdefghij")
+
+
+def test_one_lost_symbol_is_enough_to_hold_a_question():
+    """2021, day 2: nobody can tell what is worth 3, or which frequency is greater."""
+    long = "Nas condições apresentadas, qual é a capacidade volumétrica do reservatório, em litro? " * 4
+    assert text_quality.is_undecodable(f"{long} Use 3 como aproximação para \x19.")
+    assert text_quality.is_undecodable("f1 \x06 f2 e v1 = v2.")
 
 
 def test_undecodable_statement_blocks_publication():

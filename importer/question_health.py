@@ -9,9 +9,10 @@ from pathlib import Path
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models.entities import AuditLog, Question, QuestionVersion
+from app.models.entities import AuditLog, Question, QuestionAlternative, QuestionVersion
 from app.services.questions import SerializationContext, load_full, serialize_question
 from importer.integrity import SHA256_RE
+from importer.text_quality import is_undecodable
 from importer.validators.question_validator import FIRST_YEAR_WITH_AREAS
 
 VISUAL_REFERENCE_RE = re.compile(
@@ -71,6 +72,11 @@ def verify_published_questions(
             letters = {alt.letter for alt in question.alternatives}
             if len(question.alternatives) != 5 or letters != set("ABCDE"):
                 flag("invalid_alternatives", question)
+            if any(
+                is_undecodable(t)
+                for t in (question.statement_plain_text, *(a.text_plain for a in question.alternatives))
+            ):
+                flag("undecodable_text", question)
             if any(not (alt.text_plain or "").strip() and not alt.asset_id for alt in question.alternatives):
                 flag("empty_alternative", question)
 
@@ -155,12 +161,21 @@ def verify_published_questions(
 def quarantine_invalid_published(session: Session, *, apply: bool = False) -> dict:
     """Move provably invalid published records to review, preserving history.
 
-    The only automatic reasons are cancellation and an unidentified area (from
-    2009 on - earlier editions had no areas). No answer, text or classification
+    The only automatic reasons are cancellation, an unidentified area (from
+    2009 on - earlier editions had no areas) and a text that lost characters. No answer, text or classification
     is invented. The caller owns the transaction.
     """
     from app.api.v1.admin import _snapshot
 
+    published = (
+        session.execute(select(Question.id, Question.statement_plain_text).where(Question.status == "published")).all()
+        + session.execute(
+            select(QuestionAlternative.question_id, QuestionAlternative.text_plain)
+            .join(Question, Question.id == QuestionAlternative.question_id)
+            .where(Question.status == "published")
+        ).all()
+    )
+    unreadable = {question_id for question_id, text in published if is_undecodable(text)}
     questions = list(
         session.scalars(
             select(Question)
@@ -169,6 +184,7 @@ def quarantine_invalid_published(session: Session, *, apply: bool = False) -> di
                 or_(
                     Question.cancelled.is_(True),
                     and_(Question.area_id.is_(None), Question.year >= FIRST_YEAR_WITH_AREAS),
+                    Question.id.in_(unreadable),
                 ),
             )
             .order_by(Question.id)
@@ -179,6 +195,7 @@ def quarantine_invalid_published(session: Session, *, apply: bool = False) -> di
         "matched": len(questions),
         "cancelled": sum(bool(q.cancelled) for q in questions),
         "without_area": sum(q.area_id is None and q.year >= FIRST_YEAR_WITH_AREAS for q in questions),
+        "unreadable": len(unreadable),
         "question_ids": [q.id for q in questions],
     }
     if not apply:
@@ -197,13 +214,15 @@ def quarantine_invalid_published(session: Session, *, apply: bool = False) -> di
         )
         question.status = "needs_review"
         question.review_status = "needs_review"
+        if question.id in unreadable:
+            question.review_reasons = [*(question.review_reasons or []), "UNDECODABLE_TEXT"]
         after = _snapshot(session, question)
         session.add(
             QuestionVersion(
                 question_id=question.id,
                 version=version,
                 snapshot=before,
-                change_reason="Quarantined by verify-questions: cancelled or area missing",
+                change_reason="Quarantined by verify-questions: cancelled, area missing or text unreadable",
                 changed_by="question-audit",
             )
         )

@@ -10,12 +10,13 @@ same booklet twice updates the existing rows instead of duplicating them.
 
 from __future__ import annotations
 
+import hashlib
 import logging
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import and_, func, select
+from sqlalchemy import and_, func, select, update
 from sqlalchemy.orm import Session
 
 from app.core.storage import Storage
@@ -34,15 +35,18 @@ from app.models.entities import (
     SourceDocument,
 )
 from importer.deduplication.deduplicator import DedupCandidate, QuestionDeduplicator
+from importer.deduplication.merger import DECIDED_BY_REVIEW, replace_question
 from importer.extractors.question_extractor import ExtractedQuestion, QuestionExtractor
 from importer.http_client import OfficialHttpClient
 from importer.parsers.answer_key import AnswerKeyDocument, AnswerKeyParser
 from importer.parsers.pdf_document import ExtractedImage, PdfDocumentParser
+from importer.question_history import questions_with_history
 from importer.validators.question_validator import QuestionCandidate, QuestionValidator
 
 logger = logging.getLogger(__name__)
 
 INEP_SLUG = "inep"
+PDF_MAGIC = b"%PDF-"
 
 AREA_SEED = [
     ("linguagens", "Linguagens, Códigos e suas Tecnologias"),
@@ -67,6 +71,15 @@ def area_slug_for(day: int | None, number: int) -> str | None:
     (``ExtractedQuestion.area_slug``) and left unknown when that is absent.
     """
     return None
+
+
+@dataclass(slots=True)
+class DocumentFile:
+    """A file of the exam on disk, and what its bytes say."""
+
+    path: Path
+    sha256: str
+    byte_size: int
 
 
 @dataclass
@@ -212,32 +225,26 @@ class ImportPipeline:
 
     # -- documents --------------------------------------------------------
 
-    def obtain_document(
+    def read_document(
         self,
         *,
-        source: Source,
         url: str | None,
         local_path: Path | None,
         kind: str,
         target: BookletTarget,
         expected_sha256: str | None = None,
-        erratum: dict | None = None,
-    ) -> SourceDocument | None:
-        """Fetch (or reuse) a document and register it with its hash.
+    ) -> DocumentFile | None:
+        """Fetch (or reuse) a file, without touching the database.
 
         With ``expected_sha256`` the bytes must match it, or the document is
         refused: a file named by an erratum was verified once, by content, and a
         different file at the same address has not been.
         """
-        import hashlib
-
-        path = local_path
-        data: bytes | None = None
-
-        if path and Path(path).exists():
-            data = Path(path).read_bytes()
+        path = Path(local_path) if local_path else None
+        if path and path.exists():
+            data = path.read_bytes()
         elif url and self.http:
-            destination = (
+            path = (
                 self.download_dir
                 / str(target.year)
                 / target.application
@@ -245,13 +252,10 @@ class ImportPipeline:
                 / kind
                 / Path(url).name
             )
-            if destination.exists():
-                data = destination.read_bytes()
-            else:
+            data = path.read_bytes() if path.exists() else b""
+            if not data.startswith(PDF_MAGIC):
                 logger.info("downloading %s", url)
-                result = self.http.download_to(url, destination, referer=target.source_page_url)
-                data = result.content
-            path = destination
+                data = self.http.download_to(url, path, referer=target.source_page_url).content
         else:
             return None
 
@@ -260,12 +264,27 @@ class ImportPipeline:
             raise DocumentHashMismatch(
                 f"{kind} {url or path} has sha256 {sha256}, but the erratum pinned {expected_sha256}; refused"
             )
+        return DocumentFile(path=path, sha256=sha256, byte_size=len(data))
+
+    def register_document(
+        self,
+        file: DocumentFile,
+        *,
+        source: Source,
+        url: str | None,
+        kind: str,
+        target: BookletTarget,
+        erratum: dict | None = None,
+    ) -> SourceDocument:
+        """Record a file and its hash, or find the record it already has."""
+        path, sha256 = file.path, file.sha256
         existing = self.session.scalar(
-            select(SourceDocument).where(SourceDocument.url == (url or str(path)), SourceDocument.sha256 == sha256)
+            select(SourceDocument).where(
+                SourceDocument.url == (url or path.as_posix()), SourceDocument.sha256 == sha256
+            )
         )
         if existing:
-            if path and not existing.local_path:
-                existing.local_path = str(path)
+            existing.local_path = path.as_posix()  # where it was read just now
             if erratum and existing.erratum != erratum:
                 existing.erratum = erratum
             return existing
@@ -281,16 +300,16 @@ class ImportPipeline:
 
         document = SourceDocument(
             source_id=source.id,
-            url=url or str(path),
+            url=url or path.as_posix(),
             source_page_url=target.source_page_url,
-            original_filename=Path(path).name if path else None,
+            original_filename=path.name,
             media_type="application/pdf",
             kind=kind,
             year=target.year,
             sha256=sha256,
-            byte_size=len(data),
+            byte_size=file.byte_size,
             page_count=page_count,
-            local_path=str(path) if path else None,
+            local_path=path.as_posix(),
             retrieved_at=utcnow(),
             erratum=erratum,
             # INEP publishes these openly, but third-party works quoted inside a
@@ -340,6 +359,8 @@ class ImportPipeline:
             .order_by(QuestionOccurrence.id.is_(None), Question.created_at, Question.id)
             .limit(1)
         )
+        if question is None:
+            question = self._decided_question_at(booklet, extracted)
         created = question is None
         if question is None:
             question = Question(
@@ -349,6 +370,11 @@ class ImportPipeline:
             )
             self.session.add(question)
 
+        if question.review_status in DECIDED_BY_REVIEW:
+            self._place(question, booklet=booklet, extracted=extracted, prova_doc=prova_doc)
+            stats.questions_updated += 1
+            return question
+
         # The heading printed in the booklet is authoritative; the numeric
         # fallback only applies when no heading was captured.
         slug = extracted.area_slug or area_slug_for(target.day, extracted.number)
@@ -356,8 +382,9 @@ class ImportPipeline:
 
         question.language = extracted.language
         question.area_id = area.id if area else None
-        question.statement_plain_text = extracted.statement
-        question.raw_text = extracted.raw_text
+        # PostgreSQL stores no NUL, which 1998 has for a lost character.
+        question.statement_plain_text = extracted.statement.replace("\0", "\ufffd")
+        question.raw_text = extracted.raw_text.replace("\0", "\ufffd")
         question.extraction_confidence = extracted.extraction_confidence
         question.has_image = bool(extracted.images)
         question.has_source_text = "Disponível em" in extracted.raw_text
@@ -375,11 +402,40 @@ class ImportPipeline:
                     letter=alternative.letter,
                     # A figure-based alternative has no text. Storing an empty
                     # string would claim the exam printed one.
-                    text_plain=alternative.text or None,
+                    text_plain=alternative.text.replace("\0", "\ufffd") or None,
                     position=position,
                 )
             )
 
+        self._place(question, booklet=booklet, extracted=extracted, prova_doc=prova_doc)
+        if created:
+            stats.questions_created += 1
+        else:
+            stats.questions_updated += 1
+        return question
+
+    def _decided_question_at(self, booklet: ExamBooklet, extracted: ExtractedQuestion) -> Question | None:
+        """The question a reviewer settled at this place of the booklet, if any.
+
+        What the reviewer corrected no longer reads like the PDF, and reading it
+        again must not bring back what was wrong.
+        """
+        return self.session.scalar(
+            select(Question)
+            .join(QuestionOccurrence, QuestionOccurrence.question_id == Question.id)
+            .where(
+                QuestionOccurrence.booklet_id == booklet.id,
+                QuestionOccurrence.number == extracted.number,
+                Question.language == extracted.language,
+                Question.review_status.in_(DECIDED_BY_REVIEW),
+            )
+            .limit(1)
+        )
+
+    def _place(
+        self, question: Question, *, booklet: ExamBooklet, extracted: ExtractedQuestion, prova_doc: SourceDocument
+    ) -> None:
+        """Record where this booklet prints the question."""
         occurrence = self.session.scalar(
             select(QuestionOccurrence).where(
                 QuestionOccurrence.booklet_id == booklet.id,
@@ -394,12 +450,6 @@ class ImportPipeline:
         occurrence.source_document_id = prova_doc.id
         occurrence.bbox_y = extracted.y_start
 
-        if created:
-            stats.questions_created += 1
-        else:
-            stats.questions_updated += 1
-        return question
-
     def _drop_superseded_questions(
         self, *, booklet: ExamBooklet, extracted: list, year: int, stats: ImportStats
     ) -> None:
@@ -412,8 +462,10 @@ class ImportPipeline:
         number - two correct and two ghosts whose alternatives were all empty.
 
         Only rows that no longer belong to this booklet are touched, and a
-        question is deleted only once nothing references it, so a question
-        shared with another booklet colour merely loses this occurrence.
+        question goes only once no booklet prints it, so a question shared with
+        another booklet colour merely loses this occurrence. Its history and its
+        id go over to the question now printed in its place. One that a reviewer
+        settled stays, whatever the extractor reads.
         """
         self.session.flush()
         current = {q.content_hash(year) for q in extracted}
@@ -424,15 +476,34 @@ class ImportPipeline:
         removed = 0
         for occurrence in occurrences:
             question = self.session.get(Question, occurrence.question_id)
-            if question is None or question.content_hash in current:
+            if question is None or question.content_hash in current or question.review_status in DECIDED_BY_REVIEW:
                 continue
+            number = occurrence.number
             self.session.delete(occurrence)
             removed += 1
             self.session.flush()
             remaining = self.session.scalar(
                 select(func.count(QuestionOccurrence.id)).where(QuestionOccurrence.question_id == question.id)
             )
-            if not remaining:
+            if remaining:
+                continue
+            successor = self.session.scalar(
+                select(Question)
+                .join(QuestionOccurrence, QuestionOccurrence.question_id == Question.id)
+                .where(
+                    QuestionOccurrence.booklet_id == booklet.id,
+                    QuestionOccurrence.number == number,
+                    Question.language == question.language,
+                    Question.content_hash.in_(current),
+                )
+                .limit(1)
+            )
+            if successor is not None:
+                replace_question(self.session, question, successor)
+            elif questions_with_history(self.session, {question.id}):
+                question.status = "needs_review"
+                question.review_reasons = ["NOT_FOUND_IN_BOOKLET"]
+            else:
                 self.session.delete(question)
 
         if removed:
@@ -462,7 +533,10 @@ class ImportPipeline:
         existing = {(a.hash, a.render_note): a for a in question.assets}
         for position, (identity, image) in enumerate(current.items()):
             if identity in existing:
-                existing[identity].position = position
+                stored_before = existing[identity]
+                stored_before.position = position
+                if stored_before.storage_key and not self.storage.exists(stored_before.storage_key):
+                    self.storage.put(stored_before.storage_key, image.data, content_type=f"image/{image.ext}")
                 continue
             key = (
                 f"questions/{target.year}/{target.stable_key.lower()}/"
@@ -613,9 +687,21 @@ class ImportPipeline:
             question.cancelled = True
             question.cancelled_source_document_id = gabarito_doc.id
             answer.letter = None
+        elif question.cancelled and self._valid_everywhere(question):
+            question.cancelled = False
+            question.cancelled_source_document_id = None
 
         stats.answers_linked += 1
         return answer.letter, False
+
+    def _valid_everywhere(self, question: Question) -> bool:
+        """True when the key of every booklet that prints the question gives it a letter."""
+        without_letter = self.session.scalar(
+            select(func.count(QuestionOccurrence.id)).where(
+                QuestionOccurrence.question_id == question.id, QuestionOccurrence.official_letter.is_(None)
+            )
+        )
+        return not without_letter
 
     def _persist_question(
         self,
@@ -639,6 +725,16 @@ class ImportPipeline:
             areas=areas,
             stats=stats,
         )
+        if question.review_status in DECIDED_BY_REVIEW:
+            entry = self._key_entry(extracted, key_document) if gabarito_doc is not None else None
+            self.session.execute(
+                update(QuestionOccurrence)
+                .where(QuestionOccurrence.booklet_id == booklet.id, QuestionOccurrence.question_id == question.id)
+                .values(official_letter=entry.letter if entry is not None and not entry.cancelled else None)
+            )
+            if question.status == "published":
+                stats.published += 1
+            return
         self._store_assets(
             question=question,
             extracted=extracted,
@@ -702,50 +798,67 @@ class ImportPipeline:
         stats = ImportStats(booklet=target.stable_key)
         job = ImportJob(kind="import_booklet", target=target.stable_key, status="processing", started_at=utcnow())
         self.session.add(job)
-        self.session.flush()
+        # The job outlives a failure, and SQLite's only write lock is not held
+        # while files are downloaded and read.
+        self.session.commit()
+        job_id = job.id
 
         try:
-            source = self.ensure_source()
-            areas = self.ensure_areas()
-            exam = self.ensure_exam(target)
-            booklet = self.ensure_booklet(exam, target)
-
-            prova_doc = self.obtain_document(
-                source=source,
+            prova = self.read_document(
                 url=target.prova_url,
                 local_path=target.prova_path,
                 kind="prova",
                 target=target,
             )
-            if prova_doc is None or not prova_doc.local_path:
+            if prova is None:
                 raise RuntimeError(f"exam PDF unavailable for {target.stable_key}")
 
             try:
-                gabarito_doc = self.obtain_document(
-                    source=source,
+                gabarito = self.read_document(
                     url=target.gabarito_url,
                     local_path=target.gabarito_path,
                     kind="gabarito",
                     target=target,
                     expected_sha256=target.gabarito_sha256,
-                    erratum=target.gabarito_erratum,
                 )
             except DocumentHashMismatch as exc:
                 logger.error("%s", exc)
                 stats.errors.append(str(exc))
-                gabarito_doc = None
+                gabarito = None
 
-            parsed = self.pdf_parser.parse(prova_doc.local_path)
+            parsed = self.pdf_parser.parse(prova.path)
             stats.pages_needing_ocr = parsed.pages_needing_ocr
             questions = self.extractor.extract(parsed)
             stats.questions_extracted = len(questions)
 
             key_document: AnswerKeyDocument | None = None
-            if gabarito_doc and gabarito_doc.local_path:
-                key_document = self.answer_parser.parse(gabarito_doc.local_path, colour=target.color)
+            if gabarito is not None:
+                key_document = self.answer_parser.parse(gabarito.path, colour=target.color)
                 stats.answer_entries = len(key_document.entries)
             else:
                 stats.errors.append("gabarito unavailable: answers not linked")
+
+            source = self.ensure_source()
+            areas = self.ensure_areas()
+            exam = self.ensure_exam(target)
+            booklet = self.ensure_booklet(exam, target)
+            if not questions:
+                stats.errors.append("no question could be read")
+                if self.session.scalar(
+                    select(QuestionOccurrence.id).where(QuestionOccurrence.booklet_id == booklet.id).limit(1)
+                ):
+                    raise RuntimeError(f"{prova.path} has no readable question; the stored ones were kept")
+            prova_doc = self.register_document(prova, source=source, url=target.prova_url, kind="prova", target=target)
+            gabarito_doc = None
+            if gabarito is not None:
+                gabarito_doc = self.register_document(
+                    gabarito,
+                    source=source,
+                    url=target.gabarito_url,
+                    kind="gabarito",
+                    target=target,
+                    erratum=target.gabarito_erratum,
+                )
 
             for extracted in questions:
                 # Each question is isolated in a savepoint: a single malformed
@@ -802,7 +915,7 @@ class ImportPipeline:
             self.session.commit()
         except Exception as exc:  # noqa: BLE001 - recorded and re-raised
             self.session.rollback()
-            job = self.session.get(ImportJob, job.id) or job
+            job = self.session.get(ImportJob, job_id)
             job.status = "failed"
             job.finished_at = utcnow()
             self.session.add(ImportIssue(job_id=job.id, stage="pipeline", message=str(exc), context=None))

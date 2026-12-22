@@ -44,15 +44,6 @@ JUNK_PATTERN = re.compile(
     "]"
 )
 
-# Above this share of junk the text is treated as undecodable rather than
-# merely blemished. Chosen from the corpus: intact statements score 0.000 and
-# the damaged ones start around 0.02, with no cluster in between.
-JUNK_RATIO_THRESHOLD = 0.02
-
-# A statement can be short; a handful of stray glyphs in a long one is a broken
-# formula rather than a broken font. Both conditions must hold to reject.
-MIN_JUNK_CHARACTERS = 3
-
 # A second failure mode produces no junk at all. When a simple TrueType font
 # is drawn by glyph index and the index sequence happens to follow the standard
 # Macintosh glyph order, every letter comes out shifted by 29 code points -
@@ -95,12 +86,13 @@ def junk_count(text: str | None) -> int:
 
 
 def is_undecodable(text: str | None) -> bool:
-    """True when the text layer for this passage cannot be trusted at all."""
-    if not text:
-        return False
-    if junk_count(text) >= MIN_JUNK_CHARACTERS and junk_ratio(text) >= JUNK_RATIO_THRESHOLD:
-        return True
-    return looks_shifted(text)
+    """True when the text layer for this passage cannot be trusted.
+
+    One lost character is enough. In a long statement it is a single symbol of a
+    formula, and the question needs it: "Use 3 como aproximação para \\x19"
+    does not say what is worth 3, and "f1 \\x06 f2" hides which one is greater.
+    """
+    return junk_count(text) > 0 or looks_shifted(text)
 
 
 def describe(text: str | None) -> str:

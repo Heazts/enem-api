@@ -151,18 +151,16 @@ def _pipeline(db):
 
 
 def test_a_pinned_key_with_another_hash_is_refused(clean_db, tmp_path):
-    pipeline, source = _pipeline(clean_db)
+    pipeline, _ = _pipeline(clean_db)
     target = _target(tmp_path, b"not the verified file")
 
     with pytest.raises(DocumentHashMismatch):
-        pipeline.obtain_document(
-            source=source,
+        pipeline.read_document(
             url=target.gabarito_url,
             local_path=target.gabarito_path,
             kind="gabarito",
             target=target,
             expected_sha256="a" * 64,
-            erratum={"published_url": WRONG},
         )
 
 
@@ -172,14 +170,15 @@ def test_a_pinned_key_is_registered_with_its_erratum(clean_db, tmp_path):
     target = _target(tmp_path, content)
     erratum = {"published_url": WRONG, "corrected_url": RIGHT, "reason": "wrong colour"}
 
-    document = pipeline.obtain_document(
-        source=source,
+    file = pipeline.read_document(
         url=target.gabarito_url,
         local_path=target.gabarito_path,
         kind="gabarito",
         target=target,
         expected_sha256=hashlib.sha256(content).hexdigest(),
-        erratum=erratum,
+    )
+    document = pipeline.register_document(
+        file, source=source, url=target.gabarito_url, kind="gabarito", target=target, erratum=erratum
     )
 
     assert document.erratum == erratum

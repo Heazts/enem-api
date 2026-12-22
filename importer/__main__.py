@@ -24,9 +24,12 @@ import logging
 import sys
 from pathlib import Path
 
+from sqlalchemy import select
+
 from app.config import get_settings
 from app.core.storage import build_storage
 from app.database.session import SessionLocal, init_db
+from app.models.entities import ExamBooklet
 from importer.catalog import catalogued_years_with_files, load_year
 from importer.http_client import OfficialHttpClient
 from importer.pipeline import ImportPipeline
@@ -72,6 +75,10 @@ def cmd_import(args: argparse.Namespace) -> int:
 
     overall: list[dict] = []
     failures = 0
+    done: set[str] = set()
+    if args.skip_imported:
+        with SessionLocal() as session:
+            done = set(session.scalars(select(ExamBooklet.stable_key).join(ExamBooklet.occurrences).distinct()))
 
     for year in years:
         try:
@@ -86,6 +93,7 @@ def cmd_import(args: argparse.Namespace) -> int:
             if not targets:
                 logger.error("booklet %s not found in catalogue for %s", args.booklet, year)
                 return 2
+        targets = [t for t in targets if t.stable_key not in done]
         if args.limit:
             targets = targets[: args.limit]
 
@@ -364,6 +372,7 @@ def build_parser() -> argparse.ArgumentParser:
     imp.add_argument("--all", action="store_true")
     imp.add_argument("--booklet", help="stable key of a single booklet")
     imp.add_argument("--limit", type=int, help="import at most N booklets per year")
+    imp.add_argument("--skip-imported", action="store_true", help="resume: leave out booklets that have questions")
     imp.set_defaults(func=cmd_import)
 
     validate = sub.add_parser("validate-database", help="run integrity checks over the dataset")
