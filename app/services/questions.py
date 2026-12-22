@@ -166,7 +166,6 @@ def apply_filters(stmt: Select, filters: QuestionFilters) -> Select:
 
     if filters.topic:
         topic_term = filters.topic.strip().lower()
-        topic_pattern = f"%{topic_term}%"
         conditions.append(
             or_(
                 Question.id.in_(
@@ -175,15 +174,15 @@ def apply_filters(stmt: Select, filters: QuestionFilters) -> Select:
                     .where(
                         or_(
                             func.lower(Topic.slug) == topic_term,
-                            func.lower(Topic.name).like(topic_pattern),
+                            func.lower(Topic.name).contains(topic_term, autoescape=True),
                         )
                     )
                 ),
-                func.lower(Question.statement_plain_text).like(topic_pattern),
-                func.lower(Question.support_text).like(topic_pattern),
+                func.lower(Question.statement_plain_text).contains(topic_term, autoescape=True),
+                func.lower(Question.support_text).contains(topic_term, autoescape=True),
                 Question.id.in_(
                     select(QuestionAlternative.question_id).where(
-                        func.lower(QuestionAlternative.text_plain).like(topic_pattern)
+                        func.lower(QuestionAlternative.text_plain).contains(topic_term, autoescape=True)
                     )
                 ),
             )
@@ -225,12 +224,14 @@ def apply_filters(stmt: Select, filters: QuestionFilters) -> Select:
         conditions.append(Question.id.in_(sub))
 
     if filters.search:
-        term = f"%{filters.search.lower()}%"
+        term = filters.search.lower()
         conditions.append(
             or_(
-                func.lower(Question.statement_plain_text).like(term),
+                func.lower(Question.statement_plain_text).contains(term, autoescape=True),
                 Question.id.in_(
-                    select(QuestionAlternative.question_id).where(func.lower(QuestionAlternative.text_plain).like(term))
+                    select(QuestionAlternative.question_id).where(
+                        func.lower(QuestionAlternative.text_plain).contains(term, autoescape=True)
+                    )
                 ),
             )
         )

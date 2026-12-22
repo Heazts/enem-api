@@ -93,6 +93,15 @@ def test_filters(client):
     assert client.get("/api/v1/questions", params={"question_number": 46}).json()["pagination"]["total"] == 1
 
 
+def test_search_takes_percent_and_underscore_literally(client):
+    """Somebody who looks for "50%" does not want every text with a 50 in it."""
+    for name in ("search", "topic"):
+        for wildcards in ("%%", "__"):
+            response = client.get("/api/v1/questions", params={name: wildcards})
+            assert response.status_code == 200
+            assert response.json()["pagination"]["total"] == 0, (name, wildcards)
+
+
 def test_search_matches_statement(client):
     body = client.get("/api/v1/search", params={"q": "geometry"}).json()
     assert body["pagination"]["total"] == 1
