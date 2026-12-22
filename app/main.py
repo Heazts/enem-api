@@ -8,7 +8,7 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, Request
+from fastapi import Depends, FastAPI, Request, Response
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -22,7 +22,7 @@ from app.api.v1.deps import rate_limiter
 from app.config import get_settings
 from app.database.session import get_db, init_db
 from app.models.entities import Question
-from app.schemas.v1 import HealthOut, ReadyOut
+from app.schemas.v1 import ErrorResponse, HealthOut, ReadyOut
 
 logger = logging.getLogger("enem_api")
 settings = get_settings()
@@ -59,80 +59,104 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-if settings.cors_origins:
-    app.add_middleware(
-        CORSMiddleware,
-        allow_origins=settings.cors_origins,
-        allow_credentials=False,
-        allow_methods=["GET", "POST", "OPTIONS"],
-        allow_headers=["*"],
+
+def _error(status_code: int, code: str, message: str, details=None, headers=None) -> JSONResponse:
+    return JSONResponse(
+        status_code=status_code,
+        content={"error": {"code": code, "message": message, "details": details}},
+        headers=headers,
     )
 
 
 @app.middleware("http")
 async def request_context(request: Request, call_next):
-    """Attach a request id and timing to every response and log line."""
-    request_id = request.headers.get("X-Request-ID") or str(uuid.uuid4())
+    """Attach a request id and timing to every response, errors included."""
+    request_id = request.headers.get("X-Request-ID", "")
+    if not request_id or len(request_id) > 100 or not request_id.isprintable():
+        request_id = str(uuid.uuid4())
     started = time.perf_counter()
-    response = await call_next(request)
-    duration_ms = (time.perf_counter() - started) * 1000
+    if "\x00" in request.scope["path"] or b"%00" in request.scope["query_string"]:
+        # PostgreSQL has no way to store or compare this character.
+        response = _error(422, "VALIDATION_ERROR", "The NUL character is not allowed in the URL")
+    else:
+        try:
+            response = await call_next(request)
+        except Exception:
+            # The path is quoted because it may hold line breaks.
+            logger.exception("unhandled error on %s %r (request %s)", request.method, request.url.path, request_id)
+            response = _error(500, "INTERNAL_ERROR", "Unexpected error", {"request_id": request_id})
     response.headers["X-Request-ID"] = request_id
-    response.headers["X-Response-Time-ms"] = f"{duration_ms:.2f}"
-    logger.info(
-        "request",
-        extra={
-            "request_id": request_id,
-            "method": request.method,
-            "path": request.url.path,
-            "status": response.status_code,
-            "duration_ms": round(duration_ms, 2),
-        },
-    )
+    response.headers["X-Response-Time-ms"] = f"{(time.perf_counter() - started) * 1000:.2f}"
     return response
+
+
+# Added after request_context, and so around it: a browser can only read an error
+# that carries the CORS headers too.
+if settings.cors_origins:
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=False,
+        allow_methods=["GET", "POST", "PATCH", "OPTIONS"],
+        allow_headers=["*"],
+    )
 
 
 @app.exception_handler(StarletteHTTPException)
 async def http_exception_handler(request: Request, exc: StarletteHTTPException):
     if isinstance(exc.detail, dict) and "error" in exc.detail:
-        return JSONResponse(status_code=exc.status_code, content=exc.detail)
-    return JSONResponse(
-        status_code=exc.status_code,
-        content={"error": {"code": "HTTP_ERROR", "message": str(exc.detail), "details": None}},
-    )
+        return JSONResponse(status_code=exc.status_code, content=exc.detail, headers=exc.headers)
+    return _error(exc.status_code, "HTTP_ERROR", str(exc.detail), headers=exc.headers)
 
 
 @app.exception_handler(RequestValidationError)
 async def validation_exception_handler(request: Request, exc: RequestValidationError):
-    return JSONResponse(
-        status_code=422,
-        content={
-            "error": {
-                "code": "VALIDATION_ERROR",
-                "message": "Request parameters failed validation",
-                "details": [{"field": ".".join(str(p) for p in e["loc"]), "message": e["msg"]} for e in exc.errors()],
-            }
-        },
+    return _error(
+        422,
+        "VALIDATION_ERROR",
+        "Request parameters failed validation",
+        [{"field": ".".join(str(p) for p in e["loc"]), "message": e["msg"]} for e in exc.errors()],
     )
 
 
+@app.head("/health", include_in_schema=False)
 @app.get("/health", response_model=HealthOut, tags=["system"])
 def health() -> HealthOut:
     return HealthOut(status="ok", version=API_VERSION)
 
 
-@app.get("/ready", response_model=ReadyOut, tags=["system"])
-def ready(db: Session = Depends(get_db)) -> ReadyOut:
+@app.head("/ready", include_in_schema=False)
+@app.get(
+    "/ready",
+    response_model=ReadyOut,
+    responses={503: {"model": ReadyOut, "description": "The database does not answer"}},
+    tags=["system"],
+)
+def ready(response: Response, db: Session = Depends(get_db)) -> ReadyOut:
     """Readiness probe: verifies the database actually answers."""
     try:
         db.execute(text("SELECT 1"))
         total = int(db.scalar(select(func.count(Question.id))) or 0)
         return ReadyOut(status="ready", database=True, questions_available=total)
-    except Exception:  # noqa: BLE001 - probe must not raise
+    except Exception as exc:  # noqa: BLE001 - probe must not raise
+        logger.warning("not ready, the database does not answer: %s", exc)
+        response.status_code = 503
         return ReadyOut(status="degraded", database=False, questions_available=0)
 
 
+ERROR_RESPONSES = {
+    401: {"model": ErrorResponse, "description": "API key missing, invalid or revoked"},
+    404: {"model": ErrorResponse, "description": "Not found"},
+    422: {"model": ErrorResponse, "description": "Invalid parameters"},
+    429: {
+        "model": ErrorResponse,
+        "description": "Rate limit exceeded",
+        "headers": {"Retry-After": {"description": "Seconds until the next window", "schema": {"type": "integer"}}},
+    },
+}
+
 for router in (questions.router, catalog.router, insights.router, admin.router):
-    app.include_router(router, prefix="/api/v1", dependencies=[Depends(rate_limiter)])
+    app.include_router(router, prefix="/api/v1", dependencies=[Depends(rate_limiter)], responses=ERROR_RESPONSES)
 
 # Question images are served from disk in the default local-storage setup.
 _assets_dir = Path(settings.assets_dir)
@@ -150,7 +174,7 @@ if _web_dir.is_dir():
 def run() -> None:  # pragma: no cover - convenience entrypoint
     import uvicorn
 
-    uvicorn.run("app.main:app", host=settings.api_host, port=settings.api_port, reload=True)
+    uvicorn.run("app.main:app", host=settings.api_host, port=settings.api_port)
 
 
 if __name__ == "__main__":  # pragma: no cover

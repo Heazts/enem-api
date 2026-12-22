@@ -163,10 +163,23 @@ O código está em [`web/index.html`](web/index.html) — um arquivo, sem build 
 ### Docker
 
 ```bash
-cp .env.example .env
-docker compose up -d          # postgres, redis, minio, api (migrações automáticas)
+cp .env.example .env          # preencha API_KEY_PEPPER antes de continuar
+docker compose up -d          # PostgreSQL e API (migrações automáticas)
 docker compose exec api python -m importer import --year 2024
 ```
+
+`API_KEY_PEPPER` precisa de um segredo aleatório de pelo menos 32 caracteres; sem ele, o
+`docker compose` para com uma mensagem de erro. Para gerar um:
+
+```bash
+docker run --rm python:3.12-slim python -c "import secrets; print(secrets.token_urlsafe(48))"
+```
+
+As demais opções do `.env` também valem no contêiner, exceto `DATABASE_URL`, que aponta para o
+PostgreSQL do próprio compose, e `API_HOST`/`API_PORT`: a API fica sempre em
+<http://localhost:8000>. O banco não é publicado fora do Docker. Os PDFs, as figuras e o cache
+ficam em volumes; o catálogo (`data/metadata`) vem da imagem, então, depois de atualizar o
+repositório, use `docker compose up -d --build`.
 
 ---
 
