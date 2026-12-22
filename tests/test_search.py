@@ -66,6 +66,8 @@ def test_search_has_a_contract_and_refuses_impossible_years(client):
     schema = client.get("/openapi.json").json()["paths"]["/api/v1/search"]["get"]["responses"]["200"]
     assert "$ref" in schema["content"]["application/json"]["schema"]
     assert client.get("/api/v1/search", params={"q": "agua", "year": 10**30}).status_code == 422
+    assert client.get("/api/v1/export/questions", params={"year": 10**30}).status_code == 422
+    assert client.post("/api/v1/simulations", json={"seed": 2**64}).status_code == 422
 
 
 def test_a_report_with_a_nul_character_is_refused(client, seeded):

@@ -449,7 +449,7 @@ class SimulationRequest(BaseModel):
     disciplines: _Slugs | None = None
     languages: _Slugs | None = None
     exclude_ids: _QuestionIds | None = None
-    seed: int | None = None
+    seed: int | None = Field(default=None, ge=-(2**63), lt=2**63)
 
 
 class SimulationOut(BaseModel):

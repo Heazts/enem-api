@@ -224,7 +224,7 @@ def grade_simulation(
 @router.get("/export/questions")
 def export_questions(
     format: str = Query("jsonl", pattern="^(json|jsonl|csv)$"),
-    year: int | None = None,
+    year: int | None = Query(None, ge=1998, le=2100),
     area: str | None = None,
     limit: int = Query(1000, ge=1, le=10000),
     include_answer: bool = Depends(answer_access),

@@ -408,7 +408,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     quarantine = sub.add_parser(
         "quarantine-published",
-        help="move cancelled or area-less published questions to review (dry run by default)",
+        help="move cancelled, area-less or unreadable published questions to review (dry run by default)",
     )
     quarantine.add_argument("--apply", action="store_true", help="write audited status changes")
     quarantine.set_defaults(func=cmd_quarantine_published)
