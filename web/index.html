@@ -102,7 +102,7 @@
   button:disabled { opacity:.5; cursor:default; }
 
   .pill { display:inline-flex; align-items:center; gap:5px; font-size:.73rem; font-weight:650;
-    padding:5px 10px; border-radius:999px; white-space:nowrap; }
+    padding:5px 10px; border-radius:999px; }
   .pill.ok{background:var(--ok-bg);color:var(--ok)} .pill.fail{background:var(--fail-bg);color:var(--fail)}
   .pill.warn{background:var(--warn-bg);color:var(--warn)} .pill.idle{background:var(--accent-soft);color:var(--accent)}
   .pill.mut{background:rgba(255,255,255,.035);color:var(--muted);border:1px solid var(--line)}
@@ -146,7 +146,7 @@
        box-shadow:0 12px 32px rgba(0,0,0,.16); }
   .q-head { display:flex; justify-content:center; gap:8px; align-items:center; flex-wrap:wrap; margin-bottom:20px; }
   .q-head .n { font-weight:750; font-size:1.04rem; margin-right:4px; }
-  .stmt { white-space:pre-wrap; line-height:1.62; font-size:.94rem; margin:0 0 13px; }
+  .stmt { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.62; font-size:.94rem; margin:0 0 13px; }
   .stmt.clip { display:-webkit-box; -webkit-line-clamp:10; -webkit-box-orient:vertical; overflow:hidden; }
   .more { width:auto; padding:4px 11px; font-size:.8rem; background:var(--panel-2); margin-bottom:13px; }
   .figs { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:13px; }
@@ -161,6 +161,7 @@
   .alt { display:flex; gap:12px; align-items:center; text-align:left; padding:13px 15px; background:rgba(255,255,255,.035);
          border:1px solid var(--line); border-radius:15px; font-weight:400; line-height:1.55; font-size:.94rem;
          transition:border-color .15s,background .15s,transform .15s; }
+  .alt > span:last-child { min-width:0; overflow-wrap:anywhere; }
   .alt:hover:not(:disabled) { transform:translateY(-1px); }
   .alt .l { flex:0 0 28px; height:28px; border-radius:50%; background:var(--panel); border:1px solid var(--line);
             display:grid; place-items:center; text-align:center; font-weight:750; font-size:.78rem; }
@@ -185,6 +186,7 @@
   .log { display:flex; flex-direction:column; gap:7px; }
   .logrow { display:flex; gap:9px; align-items:center; font-family:var(--mono); font-size:.78rem;
             padding:7px 10px; background:var(--panel-2); border:1px solid var(--line); border-radius:9px; cursor:pointer; }
+  .logrow .pill { white-space:nowrap; }
   .logrow .m { font-weight:700; flex:0 0 42px; }
   .logrow .u { flex:1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   .note { color:var(--muted); font-size:.86rem; }
@@ -286,7 +288,7 @@
     <div class="checks">
       <label><input type="checkbox" id="f-img" /> só com imagem</label>
       <label><input type="checkbox" id="f-unpub" /> incluir não publicadas (auditoria)</label>
-      <label><input type="checkbox" id="f-cancel" /> só anuladas</label>
+      <label><input type="checkbox" id="f-cancel" /> só anuladas (inclui as não publicadas)</label>
     </div>
     <details class="advanced">
       <summary>Filtros avançados da prova e do conteúdo</summary>
@@ -302,9 +304,7 @@
         </select></label>
       </div>
       <div class="checks">
-        <label><input type="checkbox" id="f-table" /> só com tabela</label>
-        <label><input type="checkbox" id="f-equation" /> só com equação</label>
-        <label><input type="checkbox" id="f-source-text" /> só com texto de apoio</label>
+        <label><input type="checkbox" id="f-source-text" /> só com “Disponível em” no texto</label>
       </div>
     </details>
     <div class="actions">
@@ -314,7 +314,7 @@
     </div>
 
     <div class="resline">
-      <span id="resmeta">—</span>
+      <span id="resmeta" role="status">—</span>
       <div class="pager">
         <button id="prev" disabled>‹ anterior</button>
         <span id="pageinfo" class="note">—</span>
@@ -336,7 +336,7 @@
       <button class="primary" id="s-start">Gerar simulado</button>
       <button id="s-finish" disabled>Corrigir</button>
     </div>
-    <div id="s-score" class="score" hidden></div>
+    <div id="s-score" class="score" role="status" hidden></div>
     <div id="s-questions"></div>
   </section>
 
@@ -366,18 +366,32 @@ const assetUrl = (u) => (!u ? null : /^https?:/i.test(u) ? u : baseUrl() + u);
 const UNRENDERABLE = /\.(jpx|jp2|j2k|tiff?)$/i;
 const isRenderable = (url, mime) => !UNRENDERABLE.test(url || "") && mime !== "image/jpx";
 
-// Motivos vindos de `render_note`, traduzidos para quem está auditando.
+// Motivos vindos de `render_note`, em palavras que um estudante entende.
 const RENDER_REASONS = {
-  "format:jpx": "JPEG 2000 convertido para PNG",
-  "colorspace:4": "CMYK convertido para RGB",
-  "decode-array": "inversão /Decode aplicada",
-  smask: "transparência restaurada",
+  "format:jpx": "convertida de JPEG 2000",
+  "colorspace:4": "cores de impressão (CMYK) convertidas para a tela",
+  "colorspace:Separation": "cor de tinta única convertida para a tela",
+  "colorspace:DeviceN": "cores de tintas especiais convertidas para a tela",
+  stencil: "molde de impressão pintado como na página",
+  "decode-array": "claro e escuro desinvertidos",
+  smask: "transparência aplicada",
+  "drawn:flipped": "virada de cabeça para baixo, como na página",
+  "drawn:mirrored": "espelhada, como na página",
+  "drawn:mirrored-flipped": "girada meia-volta, como na página",
+  "drawn:sideways": "deitada e espelhada, como na página",
+  "drawn:sideways-mirrored": "girada 90° para a direita, como na página",
+  "drawn:sideways-flipped": "girada 90° para a esquerda, como na página",
 };
+
+function renderReason(part) {
+  if (RENDER_REASONS[part]) return RENDER_REASONS[part];
+  const clip = /^clip:(\d+)x(\d+)\+\d+\+\d+$/.exec(part);
+  return clip ? `recorte de ${clip[1]}×${clip[2]} de uma imagem maior` : part;
+}
 
 function renderNoteLabel(note) {
   if (!note) return null;
-  const parts = note.split(",").map((p) => RENDER_REASONS[p] || p);
-  return `derivada do original: ${parts.join(" + ")}`;
+  return `adaptada do original: ${note.split(",").map(renderReason).join(" + ")}`;
 }
 
 function figureHtml(url, mime, alt, caption, note) {
@@ -401,6 +415,19 @@ function esc(s) {
 
 // -- transporte -----------------------------------------------------------
 
+// Respostas da API que quem está estudando pode encontrar.
+const ERROR_MESSAGES = {
+  API_KEY_REQUIRED: "Este servidor só mostra respostas a quem tem uma chave de acesso. Você pode continuar vendo as questões.",
+  INVALID_API_KEY: "A chave informada em “Credenciais avançadas” não é válida. Corrija ou apague a chave para continuar.",
+  RATE_LIMIT_EXCEEDED: "Muitas consultas em pouco tempo. Espere um pouco e tente de novo.",
+  QUESTION_CANCELLED: "Esta questão foi anulada e não tem resposta certa.",
+  ANSWER_KEY_UNAVAILABLE: "Não há gabarito oficial para esta questão.",
+};
+// Com estas, repetir o mesmo pedido não muda nada.
+const isFinal = (err) =>
+  ["API_KEY_REQUIRED", "INVALID_API_KEY", "QUESTION_CANCELLED", "ANSWER_KEY_UNAVAILABLE"].includes(err.code);
+const errorPill = (err) => `<span class="pill ${isFinal(err) ? "warn" : "fail"}">${esc(err.message)}</span>`;
+
 async function api(path, { method = "GET", body = null } = {}) {
   const url = baseUrl() + path;
   const headers = {};
@@ -417,7 +444,12 @@ async function api(path, { method = "GET", body = null } = {}) {
     try { payload = JSON.parse(text); } catch { payload = text; }
     pushLog({ method, url, status: res.status, ms: performance.now() - started, payload });
     logged = true;
-    if (!res.ok) throw new Error(`${res.status} — ${payload?.error?.message || res.statusText}`);
+    if (!res.ok) {
+      const { code, message } = payload?.error || {};
+      const err = new Error(ERROR_MESSAGES[code] || `${res.status} — ${message || res.statusText}`);
+      err.code = code;
+      throw err;
+    }
     return payload;
   } catch (err) {
     if (!logged) {
@@ -438,7 +470,7 @@ function renderLog() {
   if (!state.log.length) { list.innerHTML = '<p class="empty">Nenhuma requisição ainda.</p>'; return; }
   list.innerHTML = "";
   for (const e of state.log) {
-    const row = document.createElement("div");
+    const row = document.createElement("button");
     row.className = "logrow";
     const cls = e.status >= 200 && e.status < 300 ? "ok" : e.status ? "fail" : "warn";
     row.innerHTML = `<span class="m">${esc(e.method)}</span>
@@ -639,6 +671,8 @@ function fillSelect(el, placeholder, pairs) {
   el.innerHTML = `<option value="">${placeholder}</option>` +
     pairs.map(([v, l]) => `<option value="${esc(v)}">${esc(l)}</option>`).join("");
   if (keep) el.value = keep;
+  // A opção escolhida pode ter saído da lista, e o campo ficaria em branco.
+  if (el.selectedIndex < 0) el.value = "";
 }
 
 function fillDatalist(el, pairs) {
@@ -679,23 +713,28 @@ function currentFilters() {
   const term = $("f-q").value.trim();
   if (term.length >= 2) p.set("search", term);
   if ($("f-img").checked) p.set("has_image", "true");
-  if ($("f-table").checked) p.set("has_table", "true");
-  if ($("f-equation").checked) p.set("has_equation", "true");
   if ($("f-source-text").checked) p.set("has_source_text", "true");
   if ($("f-cancel").checked) p.set("cancelled", "true");
-  if ($("f-unpub").checked) p.set("include_unpublished", "true");
+  // Nenhuma questão anulada é publicada: sem as não publicadas o filtro viria vazio.
+  if ($("f-unpub").checked || $("f-cancel").checked) p.set("include_unpublished", "true");
   return p;
 }
 
+// Uma busca lenta pode chegar depois de outra mais nova: só a última escreve na página.
+let latestSearch = 0;
+
 async function search(page = 1) {
+  const ticket = ++latestSearch;
   state.page = page;
   const p = currentFilters();
   p.set("page", page);
   p.set("limit", $("f-limit").value);
   $("results").innerHTML = '<p class="empty">Carregando…</p>';
   try {
-    renderResults(await api(`${V1}/questions?${p}`));
+    const res = await api(`${V1}/questions?${p}`);
+    if (ticket === latestSearch) renderResults(res);
   } catch (err) {
+    if (ticket !== latestSearch) return;
     $("results").innerHTML = `<p class="empty">Falhou: ${esc(err.message)}</p>`;
   }
 }
@@ -730,7 +769,6 @@ function questionCard(q, opts = {}) {
   const card = document.createElement("article");
   card.className = "q";
 
-  const occ = q.occurrences?.[0];
   const applicationLabels = {
     regular: "Aplicação regular",
     ppl: "PPL",
@@ -765,7 +803,7 @@ function questionCard(q, opts = {}) {
     badges.push(`<span class="pill mut">${q.occurrences.length} cadernos</span>`);
 
   card.innerHTML = `<div class="q-head">
-      <span class="n">Questão ${occ?.number ?? q.number ?? "—"}</span>${badges.join("")}
+      <span class="n">Questão ${q.number ?? "—"}</span>${badges.join("")}
     </div>`;
 
   const taxonomyItems = [
@@ -801,7 +839,9 @@ function questionCard(q, opts = {}) {
     card.appendChild(more);
   }
 
-  const images = (q.assets || []).filter((a) => a.asset_type === "image" && a.url);
+  const ofAlternatives = new Set((q.alternatives || []).map((a) => a.image_url));
+  const images = (q.assets || []).filter((a) =>
+    a.asset_type === "image" && a.url && !ofAlternatives.has(a.url));
   if (images.length) {
     const figs = document.createElement("div");
     figs.className = "figs";
@@ -821,8 +861,10 @@ function questionCard(q, opts = {}) {
     const btn = document.createElement("button");
     btn.className = "alt";
     btn.dataset.letter = a.letter;
+    btn.setAttribute("aria-pressed", "false");
+    const asset = a.image_url && (q.assets || []).find((item) => item.url === a.image_url);
     const content = a.image_url
-      ? figureHtml(a.image_url, null, `alternativa ${a.letter}`, null, null)
+      ? figureHtml(a.image_url, asset?.mime_type, `alternativa ${a.letter}`, null, asset?.render_note)
       : esc(a.text || "(vazia)");
     btn.innerHTML = `<span class="l">${esc(a.letter)}</span><span>${content}</span>`;
     btn.onclick = () => pick(card, a.letter);
@@ -841,10 +883,12 @@ function questionCard(q, opts = {}) {
   if (!opts.quiz) {
     const respond = document.createElement("button");
     respond.className = "primary";
+    respond.dataset.asks = "answer";
     respond.textContent = "responder";
     respond.onclick = () => submitAnswer(card, q, respond);
     foot.appendChild(respond);
     const reveal = document.createElement("button");
+    reveal.dataset.asks = "answer";
     reveal.textContent = "ver gabarito";
     reveal.onclick = () => revealAnswer(card, q, reveal);
     foot.appendChild(reveal);
@@ -867,6 +911,7 @@ function questionCard(q, opts = {}) {
   foot.appendChild(report);
   const slot = document.createElement("span");
   slot.dataset.slot = "answer";
+  slot.setAttribute("role", "status");
   foot.appendChild(slot);
   card.appendChild(foot);
 
@@ -927,10 +972,20 @@ function updateQuestionInsights(element, stats) {
     <p class="disclaimer">Estatística agregada deste site, não microdados oficiais do INEP. Um identificador pseudônimo por navegador e questão.</p>`;
 }
 
+// `crypto.randomUUID` só existe em https e em localhost.
+function randomUuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, "$1-$2-$3-$4-$5");
+}
+
 function anonymousParticipantId() {
   let participantId = localStorage.getItem("enem-anonymous-participant");
   if (!participantId) {
-    participantId = crypto.randomUUID();
+    participantId = randomUuid();
     localStorage.setItem("enem-anonymous-participant", participantId);
   }
   return participantId;
@@ -956,11 +1011,10 @@ async function submitAnswer(card, question, button) {
     updateQuestionInsights(card.querySelector("[data-response-stats]"), result.data);
     const { data } = await api(`${V1}/questions/${question.id}?include_answer=true`);
     applyAnswer(card, data.correct_answer, data.answer_is_official, data.answer_source_page);
-    button.textContent = "resposta registrada";
   } catch (err) {
     button.disabled = false;
-    button.textContent = "tentar novamente";
-    slot.innerHTML = `<span class="pill fail">${esc(err.message)}</span>`;
+    button.textContent = isFinal(err) ? "responder" : "tentar novamente";
+    slot.innerHTML = errorPill(err);
   }
 }
 
@@ -968,6 +1022,7 @@ function pick(card, letter) {
   for (const b of card.querySelectorAll(".alt")) {
     if (b.dataset.state === "right" || b.dataset.state === "wrong") continue;
     b.dataset.state = b.dataset.letter === letter ? "picked" : "";
+    b.setAttribute("aria-pressed", String(b.dataset.letter === letter));
   }
 }
 
@@ -979,18 +1034,20 @@ async function revealAnswer(card, q, button) {
     // carrega o gabarito em campo nenhum.
     const { data } = await api(`${V1}/questions/${q.id}?include_answer=true`);
     applyAnswer(card, data.correct_answer, data.answer_is_official, data.answer_source_page);
-    button.remove();
   } catch (err) {
     button.disabled = false;
     button.textContent = "ver gabarito";
-    card.querySelector('[data-slot="answer"]').innerHTML = `<span class="pill fail">${esc(err.message)}</span>`;
+    card.querySelector('[data-slot="answer"]').innerHTML = errorPill(err);
   }
 }
 
 function applyAnswer(card, correct, official, page) {
   const slot = card.querySelector('[data-slot="answer"]');
+  for (const b of card.querySelectorAll("[data-asks]")) b.remove();
   if (!correct) {
-    slot.innerHTML = '<span class="pill warn">sem gabarito oficial para esta questão</span>';
+    slot.innerHTML = `<span class="pill warn">${card._question.cancelled
+      ? "questão anulada: não tem resposta certa"
+      : "sem gabarito oficial para esta questão"}</span>`;
     return null;
   }
   let picked = null;
@@ -1003,7 +1060,9 @@ function applyAnswer(card, correct, official, page) {
     else if (b.dataset.letter === picked) b.dataset.state = "wrong";
     else b.dataset.state = "";
   }
-  slot.innerHTML = (official
+  slot.innerHTML = (picked
+    ? `<span class="pill ${picked === correct ? "ok" : "fail"}">${picked === correct ? "você acertou" : `você marcou ${esc(picked)}`}</span> `
+    : "") + (official
     ? `<span class="pill ok">gabarito oficial: ${esc(correct)}</span>`
     : `<span class="pill warn">resposta não oficial: ${esc(correct)}</span>`)
     + (page ? ` <span class="pill mut">gabarito na p. ${page}</span>` : "");
@@ -1046,6 +1105,8 @@ async function startSimulation() {
   $("s-questions").innerHTML = '<p class="empty">Montando simulado…</p>';
   $("s-score").hidden = true;
   $("s-finish").disabled = true;
+  $("s-finish").textContent = "Corrigir";
+  $("s-start").disabled = true;
   state.simulation = null;
   try {
     const { data } = await api(V1 + "/simulations", { method: "POST", body });
@@ -1058,13 +1119,15 @@ async function startSimulation() {
     data.questions.forEach((q, i) => {
       const card = questionCard(q, { quiz: true });
       card.querySelector(".n").textContent =
-        `${i + 1}. Questão ${q.occurrences?.[0]?.number ?? q.number ?? "—"}`;
+        `${i + 1}. Questão ${q.number ?? "—"}`;
       fragment.appendChild(card);
     });
     $("s-questions").replaceChildren(fragment);
     $("s-finish").disabled = false;
   } catch (err) {
     $("s-questions").innerHTML = `<p class="empty">Falhou: ${esc(err.message)}</p>`;
+  } finally {
+    $("s-start").disabled = false;
   }
 }
 
@@ -1074,6 +1137,7 @@ async function finishSimulation() {
   if (!cards.length || !state.simulation) return;
   button.disabled = true;
   button.textContent = "corrigindo…";
+  $("s-start").disabled = true;
   const score = $("s-score");
   score.hidden = false;
   score.textContent = "Buscando o gabarito do simulado…";
@@ -1114,9 +1178,11 @@ async function finishSimulation() {
         ? `<span class="pill warn">${cards.length - graded} sem gabarito oficial — fora da conta</span>` : "");
     button.textContent = "simulado corrigido";
   } catch (err) {
-    score.innerHTML = `<span class="pill fail">${esc(err.message)}</span>`;
+    score.innerHTML = errorPill(err);
     button.disabled = false;
-    button.textContent = "tentar corrigir novamente";
+    button.textContent = isFinal(err) ? "Corrigir" : "tentar corrigir novamente";
+  } finally {
+    $("s-start").disabled = false;
   }
 }
 
@@ -1157,17 +1223,19 @@ $("clear").onclick = async () => {
   $("f-order").value = "desc";
   $("f-limit").value = "20";
   $("f-booklet").disabled = true;
-  for (const id of ["f-img", "f-table", "f-equation", "f-source-text", "f-unpub", "f-cancel"])
+  for (const id of ["f-img", "f-source-text", "f-unpub", "f-cancel"])
     $(id).checked = false;
   await Promise.all([loadDisciplines(), loadExams()]);
   search(1);
 };
 $("rand").onclick = async () => {
+  const ticket = ++latestSearch;
   const p = currentFilters();
   p.set("limit", "1");
   $("results").innerHTML = '<p class="empty">Sorteando…</p>';
   try {
     const res = await api(`${V1}/questions/random?${p}`);
+    if (ticket !== latestSearch) return;
     $("resmeta").textContent = "questão aleatória";
     $("pageinfo").textContent = "—";
     $("prev").disabled = true;
@@ -1176,6 +1244,7 @@ $("rand").onclick = async () => {
     for (const q of res.data) fragment.appendChild(questionCard(q));
     $("results").replaceChildren(fragment);
   } catch (err) {
+    if (ticket !== latestSearch) return;
     $("results").innerHTML = `<p class="empty">Falhou: ${esc(err.message)}</p>`;
   }
 };
