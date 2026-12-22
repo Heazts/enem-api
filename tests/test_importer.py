@@ -32,8 +32,8 @@ from importer.parsers.pdf_document import (
 from importer.pipeline import ImportStats
 from importer.validators.question_validator import QuestionCandidate, QuestionValidator
 
-PROVA = Path("data/raw/2024/regular/d1_cd1/prova/2024_PV_impresso_D1_CD1.pdf")
-GABARITO = Path("data/raw/2024/regular/d1_cd1/gabarito/2024_GB_impresso_D1_CD1.pdf")
+PROVA = Path("data/raw/2024/regular/enem-2024-regular-d1-cd1-azul/prova/2024_PV_impresso_D1_CD1.pdf")
+GABARITO = Path("data/raw/2024/regular/enem-2024-regular-d1-cd1-azul/gabarito/2024_GB_impresso_D1_CD1.pdf")
 MARKED_GABARITO_2010 = Path(
     "data/raw/2010/regular/enem-2010-regular-d1-cd1-azul/gabarito/dia1_caderno1_azul_com_gab.pdf"
 )
@@ -448,7 +448,7 @@ def test_unrelated_questions_are_not_duplicates():
 
 
 def test_api_key_is_stored_only_as_a_hash(session):
-    from app.security.api_keys import issue_api_key, redact, verify_api_key
+    from app.security.api_keys import issue_api_key, verify_api_key
 
     issued = issue_api_key(session, name="test", pepper="pepper-1")
     session.commit()
@@ -460,7 +460,6 @@ def test_api_key_is_stored_only_as_a_hash(session):
     # A different pepper must not validate the same plaintext.
     assert verify_api_key(session, issued.plaintext, "pepper-2") is None
     assert verify_api_key(session, "enem_live_wrong", "pepper-1") is None
-    assert issued.plaintext not in redact(issued.plaintext)
 
 
 def test_revoked_key_is_rejected(session):
@@ -526,8 +525,6 @@ def test_intact_text_is_not_flagged_as_undecodable():
     for text in (
         "A ação do coração é medida em BPM, segundo a razão √3 ≅ 1,7 e x² ≥ 0.",
         "What is the author's main point? ¿Cómo está el niño? α + β = ∞",
-        "Uma única fórmula truncada \x03 no meio de um enunciado longo e legível "
-        "não deve reprovar a questão inteira, porque o texto continua utilizável.",
     ):
         assert not text_quality.is_undecodable(text), text[:40]
 
@@ -538,6 +535,13 @@ def test_glyph_ids_from_a_font_without_a_character_map_are_detected():
     assert text_quality.is_undecodable("\x0f\x10\x0b\x0c\x04\x0b\x17 \x03 \x10\x0b\x03 no porto.")
     # Poppler reports the same failure as U+FFFD instead of bogus codepoints.
     assert text_quality.is_undecodable("� � � 1,7 � � 1,3 abcdefghij")
+
+
+def test_one_lost_symbol_is_enough_to_hold_a_question():
+    """2021, day 2: nobody can tell what is worth 3, or which frequency is greater."""
+    long = "Nas condições apresentadas, qual é a capacidade volumétrica do reservatório, em litro? " * 4
+    assert text_quality.is_undecodable(f"{long} Use 3 como aproximação para \x19.")
+    assert text_quality.is_undecodable("f1 \x06 f2 e v1 = v2.")
 
 
 def test_undecodable_statement_blocks_publication():

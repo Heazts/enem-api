@@ -1,11 +1,12 @@
 services:
+  # Reachable only by the other services. To open it to this computer alone, add
+  # ports: ["127.0.0.1:5432:5432"].
   postgres:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: enem
       POSTGRES_PASSWORD: enem
       POSTGRES_DB: enem
-    ports: ["5432:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U enem"]
@@ -13,46 +14,25 @@ services:
       timeout: 5s
       retries: 10
 
-  redis:
-    image: redis:7-alpine
-    ports: ["6379:6379"]
-    healthcheck:
-      test: ["CMD", "redis-cli", "ping"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
-
-  minio:
-    image: minio/minio:latest
-    command: server /data --console-address ":9001"
-    environment:
-      MINIO_ROOT_USER: minioadmin
-      MINIO_ROOT_PASSWORD: minioadmin
-    ports: ["9000:9000", "9001:9001"]
-    volumes: ["miniodata:/data"]
-    healthcheck:
-      test: ["CMD", "mc", "ready", "local"]
-      interval: 10s
-      timeout: 5s
-      retries: 10
-
   api:
     build: .
-    command: >
-      sh -c "alembic upgrade head &&
-             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    env_file: .env
+    # These win over .env, whose DATABASE_URL is the one for running without Docker.
     environment:
       DATABASE_URL: postgresql+psycopg://enem:enem@postgres:5432/enem
-      REDIS_URL: redis://redis:6379/0
-      ENVIRONMENT: development
-      API_KEY_PEPPER: dev-pepper-not-for-production
+      API_KEY_PEPPER: ${API_KEY_PEPPER:?set API_KEY_PEPPER in .env to a random secret of at least 32 characters}
     ports: ["8000:8000"]
+    # Only the folders the importer writes to. The catalogue in data/metadata
+    # comes from the image, so a new image brings a new catalogue.
     volumes:
-      - ./data:/app/data
+      - raw:/app/data/raw
+      - assets:/app/data/assets
+      - cache:/app/data/cache
     depends_on:
       postgres: {condition: service_healthy}
-      redis: {condition: service_healthy}
 
 volumes:
   pgdata:
-  miniodata:
+  raw:
+  assets:
+  cache:

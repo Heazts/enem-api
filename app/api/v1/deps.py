@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import math
 import time
-from collections import defaultdict, deque
 from dataclasses import dataclass
+from threading import Lock
 
 from fastapi import Depends, Header, HTTPException, Query, Request, status
 from sqlalchemy.orm import Session
@@ -14,16 +14,22 @@ from app.config import get_settings
 from app.database.session import get_db
 from app.models.entities import ApiKey
 from app.schemas.v1 import Envelope, Pagination
-from app.security.api_keys import verify_api_key
+from app.security.api_keys import record_use, verify_api_key
+
+# Keeps the offset of the last page far inside the 64 bits a database accepts.
+MAX_PAGE = 10**15
 
 
 class ApiError(HTTPException):
     """HTTPException carrying the documented error envelope."""
 
-    def __init__(self, status_code: int, code: str, message: str, details=None) -> None:
+    def __init__(
+        self, status_code: int, code: str, message: str, details=None, headers: dict[str, str] | None = None
+    ) -> None:
         super().__init__(
             status_code=status_code,
             detail={"error": {"code": code, "message": message, "details": details}},
+            headers=headers,
         )
 
 
@@ -47,7 +53,7 @@ class PageParams:
 
 
 def pagination_params(
-    page: int = Query(1, ge=1, description="1-based page number"),
+    page: int = Query(1, ge=1, le=MAX_PAGE, description="1-based page number"),
     limit: int = Query(20, ge=1, le=100, description="Items per page"),
 ) -> PageParams:
     return PageParams(page=page, limit=limit)
@@ -72,17 +78,28 @@ def paginate(items, page_params: PageParams, total: int) -> Envelope:
 
 
 def current_api_key(
+    request: Request,
     x_api_key: str | None = Header(default=None, alias="X-API-Key"),
     db: Session = Depends(get_db),
 ) -> ApiKey | None:
-    """Resolve an optional API key. Never raises for anonymous callers."""
+    """Resolve an optional API key. Never raises for anonymous callers.
+
+    Wrong keys are counted per address, apart from its other requests. An address
+    that used up its wrong guesses is refused before the key is looked at;
+    otherwise the answer would still tell a right guess from a wrong one.
+    """
     settings = get_settings()
     if not x_api_key:
         return None
+    guesses = f"wrong-key:{_client_address(request)}"
+    if settings.rate_limit_enabled:
+        _count_request(guesses, settings.rate_limit_requests, amount=0)
     record = verify_api_key(db, x_api_key, settings.api_key_pepper)
     if record is None:
+        if settings.rate_limit_enabled:
+            _count_request(guesses, settings.rate_limit_requests)
         raise ApiError(status.HTTP_401_UNAUTHORIZED, "INVALID_API_KEY", "API key is invalid or revoked")
-    db.commit()
+    record_use(db, record)
     return record
 
 
@@ -123,37 +140,54 @@ def answer_access(
 
 # -- rate limiting --------------------------------------------------------
 
-_buckets: dict[str, deque[float]] = defaultdict(deque)
+# Requests per caller in the current window. The whole table is dropped when the
+# window ends, so it never holds more than the callers of one window.
+_counts: dict[str, int] = {}
+_current_window = 0
+_counts_lock = Lock()
+
+
+def _count_request(identity: str, limit: int, *, amount: int = 1) -> None:
+    """Add ``amount`` requests to ``identity``, or answer 429 when it has no quota left."""
+    global _current_window
+    window_seconds = get_settings().rate_limit_window_seconds
+    now = time.monotonic()
+    with _counts_lock:
+        window = int(now // window_seconds)
+        if window != _current_window:
+            _counts.clear()
+            _current_window = window
+        used = _counts.get(identity, 0)
+        if used < limit:
+            if amount:
+                _counts[identity] = used + amount
+            return
+    raise ApiError(
+        status.HTTP_429_TOO_MANY_REQUESTS,
+        "RATE_LIMIT_EXCEEDED",
+        f"Rate limit of {limit} requests per {window_seconds}s exceeded",
+        headers={"Retry-After": str(math.ceil((window + 1) * window_seconds - now))},
+    )
+
+
+def _client_address(request: Request) -> str:
+    return request.client.host if request.client else "unknown"
 
 
 def rate_limiter(request: Request, api_key: ApiKey | None = Depends(current_api_key)) -> None:
     """Fixed-window limiter.
 
-    In-process by design for single-node and development use; ``REDIS_URL``
-    switches this to a shared bucket for multi-node deployments. Authenticated
-    callers get their key's own limit, so plans can differ per key.
+    Each process counts on its own, so with several workers the limit is per
+    worker. Authenticated callers get their key's own limit, so plans can differ
+    per key.
     """
     settings = get_settings()
     if not settings.rate_limit_enabled:
         return
 
     limit = api_key.rate_limit if api_key and api_key.rate_limit else settings.rate_limit_requests
-    identity = f"key:{api_key.id}" if api_key else f"ip:{request.client.host if request.client else 'unknown'}"
-
-    now = time.monotonic()
-    window = settings.rate_limit_window_seconds
-    bucket = _buckets[identity]
-    while bucket and now - bucket[0] > window:
-        bucket.popleft()
-
-    if len(bucket) >= limit:
-        raise ApiError(
-            status.HTTP_429_TOO_MANY_REQUESTS,
-            "RATE_LIMIT_EXCEEDED",
-            f"Rate limit of {limit} requests per {window}s exceeded",
-        )
-    bucket.append(now)
+    _count_request(f"key:{api_key.id}" if api_key else f"ip:{_client_address(request)}", limit)
 
 
 def reset_rate_limits() -> None:
-    _buckets.clear()
+    _counts.clear()

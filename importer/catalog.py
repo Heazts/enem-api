@@ -40,6 +40,9 @@ DOUBLED_SCHEME_RE = re.compile(r"^(https?)://(https?)//(.+)$", re.IGNORECASE)
 def _repair_url(url: str) -> str:
     match = DOUBLED_SCHEME_RE.match(url)
     if not match:
+        # Three links of the page are plain http, to a host that serves https.
+        for host in OFFICIAL_HOSTS:
+            url = url.replace(f"http://{host}/", f"https://{host}/", 1)
         return url
     repaired = f"{match.group(2).lower()}://{match.group(3)}"
     logger.info("repairing malformed catalogue URL %s -> %s", url, repaired)

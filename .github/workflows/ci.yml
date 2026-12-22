@@ -4,6 +4,13 @@ on:
   push: {branches: [main]}
   pull_request: {branches: [main]}
 
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   quality:
     runs-on: ubuntu-latest
@@ -13,17 +20,18 @@ jobs:
         with:
           python-version: "3.12"
           cache: pip
+          cache-dependency-path: requirements*.txt
 
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt
+          pip install -r requirements-dev.txt
 
       - name: Lint
-        run: ruff check app importer tests
+        run: ruff check app importer migrations scripts tests
 
       - name: Format check
-        run: ruff format --check app importer tests
+        run: ruff format --check app importer migrations scripts tests
 
       - name: Migration check
         env:
@@ -40,6 +48,83 @@ jobs:
           API_KEY_PEPPER: ci-pepper
         run: pytest -q
 
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: enem
+          POSTGRES_PASSWORD: enem
+          POSTGRES_DB: enem
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U enem"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql+psycopg://enem:enem@localhost:5432/enem
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements*.txt
+
+      - name: Install the project
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+
+      - name: Migration check
+        run: |
+          alembic upgrade head
+          alembic check
+
+      - name: Smoke test
+        run: |
+          enem-api > api.log 2>&1 &
+          trap 'cat api.log' EXIT
+          get() { curl --fail --show-error --silent --get "$@"; echo; }
+          get --retry 30 --retry-delay 1 --retry-connrefused http://localhost:8000/ready
+          get http://localhost:8000/api/v1/questions
+          get --data-urlencode "search=água" http://localhost:8000/api/v1/questions
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Refuse to start without a pepper
+        run: |
+          cp .env.example .env
+          if docker compose config --quiet; then exit 1; fi
+
+      - name: Start as the README says
+        run: |
+          sed -i "/^API_KEY_PEPPER/s/$/$(openssl rand -hex 32)/" .env
+          docker compose up -d
+          curl --fail --show-error --silent --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8000/ready
+
+      - name: Use the container
+        run: |
+          docker compose exec -T api sh -c 'touch data/raw/x data/assets/x data/cache/x && test -f data/metadata/2024.json'
+          docker compose exec -T api sh -c 'test "$RATE_LIMIT_ENABLED" = true'
+          docker compose exec -T api python -m importer issue-key --name ci --scopes admin > /dev/null
+
+      - name: Start the image alone
+        run: |
+          docker run -d --name alone -p 8001:8000 "$(docker compose images -q api)"
+          curl --fail --show-error --silent --retry 30 --retry-delay 2 --retry-all-errors http://localhost:8001/ready
+
+      - name: Logs
+        if: failure()
+        run: |
+          docker compose logs || true
+          docker logs alone || true
+
   security:
     runs-on: ubuntu-latest
     steps:
@@ -51,10 +136,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install pip-audit
       - name: Dependency vulnerability audit
-        run: pip-audit -r requirements.txt --strict || true
+        run: pip-audit -r requirements.txt --strict
       - name: Ensure no secrets are committed
         run: |
-          ! grep -rEn "(API_KEY_PEPPER|JWT_SECRET|S3_SECRET_KEY)=[^[:space:]]+" \
+          ! grep -rEn "(API_KEY_PEPPER|S3_ACCESS_KEY|S3_SECRET_KEY)=[^[:space:]]+" \
             --include="*.py" --include="*.yml" --include="*.env" . \
             | grep -v ".env.example" | grep -v "change-me" | grep -v "ci-pepper" \
-            | grep -v "dev-pepper" | grep -v "dev-only"
+            | grep -v "dev-only"

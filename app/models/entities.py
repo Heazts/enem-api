@@ -230,17 +230,6 @@ class Skill(TimestampMixin, Base):
 # Questions
 # ---------------------------------------------------------------------------
 
-QUESTION_STATUSES = (
-    "pending",
-    "processing",
-    "needs_review",
-    "validated",
-    "published",
-    "rejected",
-)
-
-DIFFICULTIES = ("very_easy", "easy", "medium", "hard", "very_hard", "unknown")
-
 
 class Question(TimestampMixin, Base):
     """A logical question, independent of the booklet it appeared in."""
@@ -286,8 +275,6 @@ class Question(TimestampMixin, Base):
 
     # Content feature flags, derived from extracted assets/text.
     has_image: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
-    has_table: Mapped[bool] = mapped_column(Boolean, default=False)
-    has_equation: Mapped[bool] = mapped_column(Boolean, default=False)
     has_source_text: Mapped[bool] = mapped_column(Boolean, default=False)
 
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
@@ -317,6 +304,7 @@ class Question(TimestampMixin, Base):
     )
     assets: Mapped[list[QuestionAsset]] = relationship(back_populates="question", cascade="all, delete-orphan")
     answer_keys: Mapped[list[AnswerKey]] = relationship(back_populates="question", cascade="all, delete-orphan")
+    aliases: Mapped[list[QuestionAlias]] = relationship(back_populates="question", cascade="all, delete-orphan")
 
     __table_args__ = (
         CheckConstraint(
@@ -326,6 +314,17 @@ class Question(TimestampMixin, Base):
         Index("ix_questions_year_area", "year", "area_id"),
         Index("ix_questions_status_year", "status", "year"),
     )
+
+
+class QuestionAlias(TimestampMixin, Base):
+    """The id of a copy that was joined into another question, and still reaches it."""
+
+    __tablename__ = "question_aliases"
+
+    old_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    question_id: Mapped[str] = mapped_column(ForeignKey("questions.id"), index=True)
+
+    question: Mapped[Question] = relationship(back_populates="aliases")
 
 
 class QuestionOccurrence(TimestampMixin, Base):

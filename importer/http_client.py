@@ -30,6 +30,7 @@ from pathlib import Path
 import certifi
 import requests
 from cryptography import x509
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.serialization import Encoding
 
 logger = logging.getLogger(__name__)
@@ -80,6 +81,28 @@ def _leaf_certificate(host: str, port: int = 443, timeout: float = 20.0) -> x509
     return x509.load_der_x509_certificate(der)
 
 
+def _signed_by_known_root(cert: x509.Certificate, roots: list[x509.Certificate]) -> bool:
+    """True for a CA certificate that a root of the stock store issued.
+
+    The address it came from proves nothing: the leaf that names it was read
+    without verification, and an impostor would point to a CA of its own.
+    """
+    try:
+        if not cert.extensions.get_extension_for_class(x509.BasicConstraints).value.ca:
+            return False
+    except x509.ExtensionNotFound:
+        return False
+    for root in roots:
+        if root.subject != cert.issuer:
+            continue
+        try:
+            cert.verify_directly_issued_by(root)
+        except (ValueError, TypeError, InvalidSignature):
+            continue
+        return True
+    return False
+
+
 def _ca_issuer_urls(cert: x509.Certificate) -> list[str]:
     urls: list[str] = []
     try:
@@ -96,7 +119,8 @@ def build_trust_bundle(host: str, cache_path: Path) -> Path:
     """Return a CA bundle that can verify ``host``.
 
     Starts from certifi and appends any intermediate the server failed to send,
-    fetched from the issuer URL named in the leaf certificate itself.
+    fetched from the issuer URL named in the leaf certificate itself. It is only
+    accepted when one of certifi's roots signed it.
     """
     if cache_path.exists() and cache_path.stat().st_size > 0:
         return cache_path
@@ -111,6 +135,7 @@ def build_trust_bundle(host: str, cache_path: Path) -> Path:
         logger.warning("could not inspect certificate for %s: %s", host, exc)
         return Path(certifi.where())
 
+    roots = x509.load_pem_x509_certificates(bundle.encode("utf-8"))
     appended = 0
     for url in _ca_issuer_urls(leaf):
         try:
@@ -120,6 +145,9 @@ def build_trust_bundle(host: str, cache_path: Path) -> Path:
                 if raw.lstrip().startswith(b"-----")
                 else x509.load_der_x509_certificate(raw)
             )
+            if not _signed_by_known_root(inter, roots):
+                logger.warning("ignoring the certificate at %s: no known root issued it", url)
+                continue
             bundle += "\n" + inter.public_bytes(Encoding.PEM).decode("ascii")
             appended += 1
             logger.info("added intermediate CA %s", inter.subject.rfc4514_string())
@@ -169,6 +197,12 @@ class OfficialHttpClient:
             self._bundles[host] = str(path)
         return self._bundles[host]
 
+    def _forget_bundle(self, url: str) -> None:
+        """Have the bundle of a host built again: its site may have changed issuer."""
+        host = requests.utils.urlparse(url).hostname or ""
+        self._bundles.pop(host, None)
+        (self.cache_dir / f"{host}.pem").unlink(missing_ok=True)
+
     def _throttle(self) -> None:
         elapsed = time.monotonic() - self._last_request_at
         if elapsed < self.delay_between_requests:
@@ -180,13 +214,14 @@ class OfficialHttpClient:
         if referer:
             headers["Referer"] = referer
 
-        verify = self._verify_for(url)
         last_error: Exception | None = None
 
         for attempt in range(1, self.max_retries + 1):
             self._throttle()
             try:
-                response = self._session.get(url, headers=headers, timeout=self.timeout, verify=verify, stream=True)
+                response = self._session.get(
+                    url, headers=headers, timeout=self.timeout, verify=self._verify_for(url), stream=True
+                )
                 response.raise_for_status()
 
                 chunks: list[bytes] = []
@@ -208,6 +243,8 @@ class OfficialHttpClient:
                 )
             except Exception as exc:  # noqa: BLE001 - retried below
                 last_error = exc
+                if isinstance(exc, requests.exceptions.SSLError):
+                    self._forget_bundle(url)
                 logger.warning("fetch attempt %s/%s failed for %s: %s", attempt, self.max_retries, url, exc)
                 if attempt < self.max_retries:
                     time.sleep(self.backoff * attempt)
@@ -215,9 +252,14 @@ class OfficialHttpClient:
         raise DownloadError(f"failed to fetch {url}: {last_error}") from last_error
 
     def download_to(self, url: str, destination: Path, *, referer: str | None = None) -> FetchResult:
+        """Download a PDF. Anything else, and half a file, never gets its name."""
         result = self.fetch(url, referer=referer)
+        if not result.is_pdf:
+            raise DownloadError(f"{url} answered with something that is not a PDF ({result.media_type})")
         destination.parent.mkdir(parents=True, exist_ok=True)
-        destination.write_bytes(result.content)
+        partial = destination.with_name(destination.name + ".part")
+        partial.write_bytes(result.content)
+        partial.replace(destination)
         return result
 
     def close(self) -> None:

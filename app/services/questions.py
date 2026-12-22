@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import random
+import re
+import unicodedata
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from sqlalchemy import Select, and_, case, func, or_, select
@@ -13,9 +16,9 @@ from app.models.entities import (
     Area,
     Competency,
     Discipline,
-    Exam,
     ExamBooklet,
     Question,
+    QuestionAlias,
     QuestionAlternative,
     QuestionAttempt,
     QuestionDiscipline,
@@ -50,6 +53,9 @@ SORTABLE = {
 }
 MIN_DIFFICULTY_RESPONSES = 20
 
+_ACCENTED = {"a": "áàâãäå", "c": "ç", "e": "éèêë", "i": "íìîï", "n": "ñ", "o": "óòôõö", "u": "úùûü"}
+_PLAIN = str.maketrans({accented: plain for plain, letters in _ACCENTED.items() for accented in letters})
+
 
 @dataclass
 class QuestionFilters:
@@ -69,8 +75,6 @@ class QuestionFilters:
     day: int | None = None
     cancelled: bool | None = None
     has_image: bool | None = None
-    has_table: bool | None = None
-    has_equation: bool | None = None
     has_source_text: bool | None = None
     difficulty: str | None = None
     skill: str | None = None
@@ -79,6 +83,75 @@ class QuestionFilters:
     search: str | None = None
     status: str | None = "published"
     include_unpublished: bool = False
+
+
+def _fold(term: str) -> str:
+    return unicodedata.normalize("NFC", term).lower().translate(_PLAIN)
+
+
+def _mentions(column, term: str):
+    """The text contains the term, whatever the case and the accents of either.
+
+    Every letter is spelled out as the set of its forms ("[aáàâãäåAÁÀÂÃÄÅ]"), because
+    SQLite only knows the case of ASCII letters. The rest of the term is literal.
+
+    The LIKE changes no result. It leaves open every character that has other forms
+    or a meaning of its own, and spares most texts the slower regular expression.
+    """
+    outline = pattern = ""
+    for character in _fold(term):
+        plain = character.isascii() and character.isalnum() and character not in _ACCENTED
+        outline += character if plain else "_"
+        if character.isalpha():
+            forms = character + _ACCENTED.get(character, "")
+            pattern += f"[{forms}{forms.upper()}]"
+        else:
+            pattern += re.escape(character)
+    return and_(column.ilike(f"%{outline}%"), column.regexp_match(pattern))
+
+
+def _response_counts() -> Select:
+    """Responses and right answers per question, judged by the official key of today.
+
+    ``QuestionAttempt.is_correct`` was decided by the key of the day of the answer,
+    which a review may have corrected since. ``letter`` is null when there is no
+    key to judge by.
+    """
+    return (
+        select(
+            QuestionAttempt.question_id.label("question_id"),
+            func.count(QuestionAttempt.id).label("respondents"),
+            func.sum(case((QuestionAttempt.selected_answer == AnswerKey.letter, 1), else_=0)).label(
+                "correct_responses"
+            ),
+            func.max(AnswerKey.letter).label("letter"),
+        )
+        .join(Question, Question.id == QuestionAttempt.question_id)
+        .outerjoin(
+            AnswerKey,
+            and_(
+                AnswerKey.question_id == Question.id,
+                AnswerKey.language == Question.language,
+                AnswerKey.is_official.is_(True),
+                Question.cancelled.is_(False),
+            ),
+        )
+        .group_by(QuestionAttempt.question_id)
+    )
+
+
+def _printing_conditions(filters: QuestionFilters) -> list:
+    """What the filters ask of the place where a question was printed."""
+    conditions = []
+    if filters.question_number is not None:
+        conditions.append(QuestionOccurrence.number == filters.question_number)
+    if filters.booklet:
+        conditions.append(ExamBooklet.stable_key == filters.booklet)
+    if filters.day is not None:
+        conditions.append(ExamBooklet.day == filters.day)
+    if filters.exam_id:
+        conditions.append(ExamBooklet.exam_id == filters.exam_id)
+    return conditions
 
 
 def apply_filters(stmt: Select, filters: QuestionFilters) -> Select:
@@ -107,8 +180,6 @@ def apply_filters(stmt: Select, filters: QuestionFilters) -> Select:
 
     for flag, column in (
         (filters.has_image, Question.has_image),
-        (filters.has_table, Question.has_table),
-        (filters.has_equation, Question.has_equation),
         (filters.has_source_text, Question.has_source_text),
     ):
         if flag is not None:
@@ -119,12 +190,8 @@ def apply_filters(stmt: Select, filters: QuestionFilters) -> Select:
             conditions.append(Question.difficulty == "unknown")
         else:
             attempts = (
-                select(
-                    QuestionAttempt.question_id.label("question_id"),
-                    func.count(QuestionAttempt.id).label("respondents"),
-                    func.sum(case((QuestionAttempt.is_correct.is_(True), 1), else_=0)).label("correct_responses"),
-                )
-                .group_by(QuestionAttempt.question_id)
+                _response_counts()
+                .where(AnswerKey.letter.is_not(None))
                 .having(func.count(QuestionAttempt.id) >= MIN_DIFFICULTY_RESPONSES)
                 .subquery()
             )
@@ -163,8 +230,7 @@ def apply_filters(stmt: Select, filters: QuestionFilters) -> Select:
         )
 
     if filters.topic:
-        topic_term = filters.topic.strip().lower()
-        topic_pattern = f"%{topic_term}%"
+        topic_term = filters.topic.strip()
         conditions.append(
             or_(
                 Question.id.in_(
@@ -172,17 +238,15 @@ def apply_filters(stmt: Select, filters: QuestionFilters) -> Select:
                     .join(Topic, Topic.id == QuestionTopic.topic_id)
                     .where(
                         or_(
-                            func.lower(Topic.slug) == topic_term,
-                            func.lower(Topic.name).like(topic_pattern),
+                            func.lower(Topic.slug) == _fold(topic_term),
+                            _mentions(Topic.name, topic_term),
                         )
                     )
                 ),
-                func.lower(Question.statement_plain_text).like(topic_pattern),
-                func.lower(Question.support_text).like(topic_pattern),
+                _mentions(Question.statement_plain_text, topic_term),
+                _mentions(Question.support_text, topic_term),
                 Question.id.in_(
-                    select(QuestionAlternative.question_id).where(
-                        func.lower(QuestionAlternative.text_plain).like(topic_pattern)
-                    )
+                    select(QuestionAlternative.question_id).where(_mentions(QuestionAlternative.text_plain, topic_term))
                 ),
             )
         )
@@ -203,32 +267,23 @@ def apply_filters(stmt: Select, filters: QuestionFilters) -> Select:
             )
         )
 
-    occurrence_conditions = []
-    if filters.question_number is not None:
-        occurrence_conditions.append(QuestionOccurrence.number == filters.question_number)
-    if filters.booklet:
-        occurrence_conditions.append(ExamBooklet.stable_key == filters.booklet)
-    if filters.day is not None:
-        occurrence_conditions.append(ExamBooklet.day == filters.day)
-    if filters.exam_id:
-        occurrence_conditions.append(Exam.id == filters.exam_id)
-
-    if occurrence_conditions:
+    printing_conditions = _printing_conditions(filters)
+    if printing_conditions:
         sub = (
             select(QuestionOccurrence.question_id)
             .join(ExamBooklet, ExamBooklet.id == QuestionOccurrence.booklet_id)
-            .join(Exam, Exam.id == ExamBooklet.exam_id)
-            .where(and_(*occurrence_conditions))
+            .where(and_(*printing_conditions))
         )
         conditions.append(Question.id.in_(sub))
 
     if filters.search:
-        term = f"%{filters.search.lower()}%"
         conditions.append(
             or_(
-                func.lower(Question.statement_plain_text).like(term),
+                _mentions(Question.statement_plain_text, filters.search),
                 Question.id.in_(
-                    select(QuestionAlternative.question_id).where(func.lower(QuestionAlternative.text_plain).like(term))
+                    select(QuestionAlternative.question_id).where(
+                        _mentions(QuestionAlternative.text_plain, filters.search)
+                    )
                 ),
             )
         )
@@ -241,12 +296,57 @@ def apply_filters(stmt: Select, filters: QuestionFilters) -> Select:
     return stmt
 
 
+def current_ids(session: Session, question_ids: Iterable[str]) -> dict[str, str]:
+    """The id each question answers to today, by the id asked for.
+
+    The copies of a question were joined and their ids kept as aliases. An id that
+    is no alias maps to itself, whether or not there is a question behind it.
+    """
+    asked = set(question_ids)
+    joined = session.execute(
+        select(QuestionAlias.old_id, QuestionAlias.question_id).where(QuestionAlias.old_id.in_(asked))
+    ).all()
+    return {question_id: question_id for question_id in asked} | dict(joined)
+
+
+def current_id(session: Session, question_id: str) -> str:
+    return current_ids(session, [question_id])[question_id]
+
+
 def build_query(filters: QuestionFilters, *, sort: str = "year", order: str = "desc") -> Select:
     stmt = select(Question)
     stmt = apply_filters(stmt, filters)
     column = SORTABLE.get(sort, Question.year)
-    stmt = stmt.order_by(column.desc() if order == "desc" else column.asc(), Question.id)
-    return stmt
+    stmt = stmt.order_by(column.desc() if order == "desc" else column.asc())
+    if filters.booklet or filters.exam_id:
+        # In the order of the paper. The first row of each question is the printing
+        # ``shown_occurrence`` picks, so the list follows the numbers it shows.
+        day = func.coalesce(ExamBooklet.day, 0)
+        printings = (
+            select(
+                QuestionOccurrence.question_id,
+                QuestionOccurrence.number,
+                day.label("day"),
+                func.row_number()
+                .over(
+                    partition_by=QuestionOccurrence.question_id,
+                    order_by=(
+                        day,
+                        func.coalesce(ExamBooklet.booklet_number, 0),
+                        ExamBooklet.stable_key,
+                        QuestionOccurrence.number,
+                    ),
+                )
+                .label("position"),
+            )
+            .join(ExamBooklet, ExamBooklet.id == QuestionOccurrence.booklet_id)
+            .where(and_(*_printing_conditions(filters)))
+            .subquery()
+        )
+        stmt = stmt.join(printings, and_(printings.c.question_id == Question.id, printings.c.position == 1)).order_by(
+            printings.c.day, printings.c.number, Question.language
+        )
+    return stmt.order_by(Question.id)
 
 
 def count_questions(session: Session, filters: QuestionFilters) -> int:
@@ -264,6 +364,20 @@ def load_full(session: Session, stmt: Select) -> list[Question]:
     return list(session.scalars(stmt).unique())
 
 
+def questions_page(
+    session: Session, filters: QuestionFilters, *, offset: int, limit: int, sort: str = "year", order: str = "desc"
+) -> tuple[list[Question], int]:
+    """One page of the matching questions and how many match in all.
+
+    The ids are read once and both answers taken from them, because a text search
+    reads every statement and a second query for the total would do it again.
+    """
+    ids = list(session.scalars(build_query(filters, sort=sort, order=order).with_only_columns(Question.id)))
+    wanted = ids[offset : offset + limit]
+    found = {q.id: q for q in load_full(session, select(Question).where(Question.id.in_(wanted)))} if wanted else {}
+    return [found[question_id] for question_id in wanted if question_id in found], len(ids)
+
+
 def random_questions(
     session: Session, filters: QuestionFilters, limit: int, *, seed: int | None = None
 ) -> list[Question]:
@@ -274,7 +388,8 @@ def random_questions(
     sample is drawn in the application, so cost scales with the filter size
     rather than with the table.
     """
-    ids = list(session.scalars(apply_filters(select(Question.id), filters)))
+    # Without an order the database may answer in another one, and the seed would not repeat.
+    ids = list(session.scalars(apply_filters(select(Question.id), filters).order_by(Question.id)))
     if not ids:
         return []
     rng = random.Random(seed)
@@ -299,22 +414,23 @@ def _observed_difficulty(correct_percentage: float | None, respondents: int) -> 
     return "very_easy"
 
 
+def _response_stats(session: Session, question_ids: list[str]) -> dict[str, QuestionResponseStats]:
+    stats = {}
+    for question_id, respondents, correct, letter in session.execute(
+        _response_counts().where(QuestionAttempt.question_id.in_(question_ids))
+    ):
+        percentage = round(correct * 100 / respondents, 1) if letter else None
+        stats[question_id] = QuestionResponseStats(
+            respondents=respondents,
+            correct_responses=correct,
+            correct_percentage=percentage,
+            observed_difficulty=_observed_difficulty(percentage, respondents),
+        )
+    return stats
+
+
 def response_stats_for(session: Session, question_id: str) -> QuestionResponseStats:
-    respondents, correct_responses = session.execute(
-        select(
-            func.count(QuestionAttempt.id),
-            func.sum(case((QuestionAttempt.is_correct.is_(True), 1), else_=0)),
-        ).where(QuestionAttempt.question_id == question_id)
-    ).one()
-    count = int(respondents or 0)
-    correct = int(correct_responses or 0)
-    percentage = round(correct * 100 / count, 1) if count else None
-    return QuestionResponseStats(
-        respondents=count,
-        correct_responses=correct,
-        correct_percentage=percentage,
-        observed_difficulty=_observed_difficulty(percentage, count),
-    )
+    return _response_stats(session, [question_id]).get(question_id, QuestionResponseStats())
 
 
 # -- serialisation --------------------------------------------------------
@@ -430,32 +546,41 @@ class SerializationContext:
                 )
             )
 
-        response_rows = session.execute(
-            select(
-                QuestionAttempt.question_id,
-                func.count(QuestionAttempt.id),
-                func.sum(case((QuestionAttempt.is_correct.is_(True), 1), else_=0)),
-            )
-            .where(QuestionAttempt.question_id.in_(question_ids))
-            .group_by(QuestionAttempt.question_id)
-        ).all()
-        for question_id, respondents, correct_responses in response_rows:
-            count = int(respondents or 0)
-            correct = int(correct_responses or 0)
-            percentage = round(correct * 100 / count, 1) if count else None
-            context.response_stats[question_id] = QuestionResponseStats(
-                respondents=count,
-                correct_responses=correct,
-                correct_percentage=percentage,
-                observed_difficulty=_observed_difficulty(percentage, count),
-            )
-
+        context.response_stats = _response_stats(session, question_ids)
         return context
+
+
+def occurrences_in_order(question: Question) -> list[QuestionOccurrence]:
+    """Where the question was printed, first day and first booklet first."""
+    return sorted(
+        question.occurrences,
+        key=lambda o: (o.booklet.day or 0, o.booklet.booklet_number or 0, o.booklet.stable_key, o.number),
+    )
+
+
+def shown_occurrence(question: Question, filters: QuestionFilters | None = None) -> QuestionOccurrence | None:
+    """The printing that gives a question the number and the source it is shown with.
+
+    The first one that matches what was asked: who asks for the yellow booklet gets
+    its number, not the one of the blue booklet.
+    """
+    asked = filters or QuestionFilters()
+    return next(
+        (
+            occurrence
+            for occurrence in occurrences_in_order(question)
+            if asked.question_number in (None, occurrence.number)
+            and (not asked.booklet or asked.booklet == occurrence.booklet.stable_key)
+            and asked.day in (None, occurrence.booklet.day)
+            and (not asked.exam_id or asked.exam_id == occurrence.booklet.exam_id)
+        ),
+        None,
+    )
 
 
 def _occurrence_out(question: Question) -> list[OccurrenceOut]:
     out = []
-    for occurrence in question.occurrences:
+    for occurrence in occurrences_in_order(question):
         booklet = occurrence.booklet
         out.append(
             OccurrenceOut(
@@ -470,8 +595,9 @@ def _occurrence_out(question: Question) -> list[OccurrenceOut]:
     return out
 
 
-def _source_out(context: SerializationContext, question: Question) -> SourceOut | None:
-    occurrence = question.occurrences[0] if question.occurrences else None
+def _source_out(
+    context: SerializationContext, question: Question, occurrence: QuestionOccurrence | None
+) -> SourceOut | None:
     if occurrence is None or not occurrence.source_document_id:
         return None
     document = context.documents.get(occurrence.source_document_id)
@@ -501,24 +627,26 @@ def serialize_question(
     include_answer: bool = False,
     language: str | None = None,
     context: SerializationContext | None = None,
+    filters: QuestionFilters | None = None,
 ) -> QuestionPublic | QuestionWithAnswer:
     """Serialise one question.
 
     ``context`` carries batch-loaded lookups. When omitted it is built for this
     question alone, which keeps single-question endpoints simple; list
     endpoints must pass a shared context (see :func:`serialize_questions`).
+    ``filters`` are the ones the question was found with (see :func:`shown_occurrence`).
     """
     if context is None:
         context = SerializationContext.build(session, [question])
     area = context.areas.get(question.area_id) if question.area_id else None
-    number = question.occurrences[0].number if question.occurrences else None
+    shown = shown_occurrence(question, filters)
     asset_urls = {asset.id: asset.file_url for asset in question.assets}
 
     payload = {
         "id": question.id,
         "year": question.year,
         "application": question.application,
-        "number": number,
+        "number": shown.number if shown else None,
         "language": question.language,
         "area": AreaOut.model_validate(area) if area else None,
         "disciplines": context.disciplines.get(question.id, []),
@@ -563,14 +691,12 @@ def serialize_question(
             is_official=question.difficulty_source == "official",
         ),
         "has_image": question.has_image,
-        "has_table": question.has_table,
-        "has_equation": question.has_equation,
         "has_source_text": question.has_source_text,
         "status": question.status,
         "data_quality_score": question.data_quality_score,
         "extraction_confidence": question.extraction_confidence,
         "occurrences": _occurrence_out(question),
-        "source": _source_out(context, question),
+        "source": _source_out(context, question, shown),
         "created_at": question.created_at,
         "updated_at": question.updated_at,
     }
@@ -621,10 +747,13 @@ def serialize_questions(
     *,
     include_answer: bool = False,
     language: str | None = None,
+    filters: QuestionFilters | None = None,
 ) -> list[QuestionPublic | QuestionWithAnswer]:
     """Serialise a page of questions with a single shared context."""
     context = SerializationContext.build(session, questions)
     return [
-        serialize_question(session, q, include_answer=include_answer, language=language, context=context)
+        serialize_question(
+            session, q, include_answer=include_answer, language=language, context=context, filters=filters
+        )
         for q in questions
     ]

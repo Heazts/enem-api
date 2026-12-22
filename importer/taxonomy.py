@@ -22,6 +22,7 @@ from app.models.entities import (
     SourceDocument,
     Topic,
 )
+from app.services.questions import current_id
 
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
@@ -208,7 +209,7 @@ def import_taxonomy_manifest(
         unresolved_topics = remaining
 
     for row in classifications:
-        question_id = _required_text(row.get("question_id"), "classification.question_id")
+        question_id = current_id(session, _required_text(row.get("question_id"), "classification.question_id"))
         question = session.get(Question, question_id)
         if question is None:
             raise ValueError(f"unknown question id: {question_id}")

@@ -135,8 +135,9 @@ def other_application_from_section(text: str) -> tuple[str, str] | None:
     slug = re.sub(r"^aplicac(?:ao|oes)_", "", slugify(text))
     if not slug:
         return None
-    print(f"aviso: seção de aplicação não reconhecida tratada como aplicação própria: {text!r} -> {slug}",
-          file=sys.stderr)
+    print(
+        f"aviso: seção de aplicação não reconhecida tratada como aplicação própria: {text!r} -> {slug}", file=sys.stderr
+    )
     return slug, text
 
 
@@ -325,60 +326,49 @@ def fetch(url: str, client: httpx.Client) -> str:
     return response.text
 
 
+def _saved_files(path: Path) -> int:
+    """How many files the catalogue saved at ``path`` lists."""
+    try:
+        return len(json.loads(path.read_text(encoding="utf-8")).get("files", []))
+    except (OSError, ValueError):
+        return 0
+
+
+def update_year(year: int, *, client: httpx.Client, base_url: str = BASE_URL, metadata_dir: Path) -> bool:
+    """Read the page of one year and save its catalogue; False when nothing was saved.
+
+    A page that is down, or whose layout is no longer recognised, says nothing
+    about which files exist: the catalogue already saved is left as it is.
+    """
+    path = metadata_dir / f"{year}.json"
+    try:
+        payload = parse_year_page(year, fetch(f"{base_url.rstrip('/')}/{year}", client))
+    except Exception as exc:  # noqa: BLE001
+        print(f"{year}: página não lida ({exc}); o catálogo salvo não foi alterado", file=sys.stderr)
+        return False
+    if not payload["files"] and (saved := _saved_files(path)):
+        print(
+            f"{year}: nenhum arquivo reconhecido na página; o catálogo salvo, com {saved}, não foi alterado",
+            file=sys.stderr,
+        )
+        return False
+    path.write_text(json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
+    print(f"{year}: {len(payload['files'])} arquivos")
+    return True
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Descobre arquivos oficiais do ENEM no portal do INEP.")
     parser.add_argument("--year", type=int, action="append", dest="years")
     parser.add_argument("--all", action="store_true", help="Processa todas as páginas anuais atualmente listadas.")
     parser.add_argument("--base-url", default=BASE_URL)
     args = parser.parse_args()
-    years = sorted(set(args.years or (list(YEARS) if args.all or not args.years else [])))
-    if not years:
-        parser.error("Use --year ANO ou --all.")
+    years = sorted(set(args.years or YEARS))
     metadata_dir = ROOT / "data" / "metadata"
     metadata_dir.mkdir(parents=True, exist_ok=True)
-    all_catalog = []
     with httpx.Client(timeout=30, headers={"User-Agent": USER_AGENT}) as client:
-        for year in years:
-            url = f"{args.base_url.rstrip('/')}/{year}"
-            try:
-                payload = parse_year_page(year, fetch(url, client))
-            except Exception as exc:  # noqa: BLE001
-                payload = {
-                    "schema_version": "1.0",
-                    "year": year,
-                    "source_page_url": url,
-                    "source_institution": "INEP",
-                    "catalogued_at": datetime.now(timezone.utc).isoformat(),
-                    "status": "source_unavailable",
-                    "error": str(exc),
-                    "applications": [],
-                    "files": [],
-                    "essay_topics": [],
-                }
-            (metadata_dir / f"{year}.json").write_text(
-                json.dumps(payload, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-            )
-            all_catalog.append(payload)
-            print(f"{year}: {len(payload.get('files', []))} arquivos, status={payload.get('status', 'ok')}")
-    existing_years: dict[int, dict] = {}
-    catalog_path = metadata_dir / "catalog.json"
-    if catalog_path.is_file():
-        try:
-            existing_years = {
-                int(item["year"]): item
-                for item in json.loads(catalog_path.read_text(encoding="utf-8")).get("years", [])
-            }
-        except (ValueError, KeyError, TypeError):
-            existing_years = {}
-    existing_years.update({int(item["year"]): item for item in all_catalog})
-    merged = {
-        "schema_version": "1.0",
-        "generated_at": datetime.now(timezone.utc).isoformat(),
-        "source_index": BASE_URL,
-        "years": [existing_years[year] for year in sorted(existing_years)],
-    }
-    catalog_path.write_text(json.dumps(merged, indent=2, ensure_ascii=False) + "\n", encoding="utf-8")
-    return 0
+        saved = [update_year(year, client=client, base_url=args.base_url, metadata_dir=metadata_dir) for year in years]
+    return 0 if all(saved) else 1
 
 
 if __name__ == "__main__":

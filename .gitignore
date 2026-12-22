@@ -3,30 +3,41 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.coverage
+coverage.xml
+htmlcov/
 .venv/
 venv/
-.env
-*.db
-*.sqlite
-*.sqlite3
+build/
+dist/
+*.egg-info/
 .DS_Store
+tmp/
+*.log
 
-# PDFs e downloads são obtidos sob demanda a partir das fontes oficiais.
+# Segredos
+.env
+.env.*
+!.env.example
+*.pem
+
+# Bancos, cópias e exportações
+*.db
+*.db-*
+*.db.*
+*.sqlite*
+*.jsonl
+
+# De data/ só o catálogo é versionado. PDFs, imagens, backups e banco são obtidos
+# ou gerados em cada instalação, a partir das fontes oficiais.
+data/*
+!data/metadata/
+!data/raw/
 data/raw/*
 !data/raw/.gitkeep
 
-# Saídas locais de processamento
-*.log
-*.db-shm
-*.db-wal
-*.db.backup*
-data/assets/
-data/backups/
-data/cache/
-tmp/
-coverage.xml
-htmlcov/
-
-# Segredos e arquivos de IDE
+# Arquivos do editor e de ferramentas
 .vscode/
 .idea/
+.claude/
+.github/modernize/

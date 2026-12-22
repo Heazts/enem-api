@@ -2,7 +2,12 @@
 
 from __future__ import annotations
 
-from scripts.discover_sources import parse_year_page
+import json
+
+import httpx
+import pytest
+
+from scripts.discover_sources import parse_year_page, update_year
 
 # Layout used up to 2021: the file links follow the booklet heading as siblings.
 SIBLING_LAYOUT = """
@@ -250,3 +255,24 @@ def test_a_paragraph_that_mentions_an_application_does_not_open_a_section():
     payload = parse_year_page(2030, html)
 
     assert [app["slug"] for app in payload["applications"]] == ["regular"]
+
+
+def _client(status: int, html: str = "") -> httpx.Client:
+    return httpx.Client(transport=httpx.MockTransport(lambda request: httpx.Response(status, text=html)))
+
+
+def test_the_catalogue_of_a_year_is_saved(tmp_path):
+    assert update_year(2021, client=_client(200, SIBLING_LAYOUT), metadata_dir=tmp_path)
+    saved = json.loads((tmp_path / "2021.json").read_text(encoding="utf-8"))
+    assert [item["kind"] for item in saved["files"]] == ["prova", "gabarito"]
+
+
+@pytest.mark.parametrize("client", [_client(503), _client(200, "<div id='content-core'><p>Em manutenção</p></div>")])
+def test_a_page_that_cannot_be_read_does_not_erase_the_saved_catalogue(client, tmp_path, capsys):
+    """A failed read used to be saved as a year without files, over the good one."""
+    update_year(2021, client=_client(200, SIBLING_LAYOUT), metadata_dir=tmp_path)
+    before = (tmp_path / "2021.json").read_bytes()
+
+    assert not update_year(2021, client=client, metadata_dir=tmp_path)
+    assert (tmp_path / "2021.json").read_bytes() == before
+    assert "não foi alterado" in capsys.readouterr().err

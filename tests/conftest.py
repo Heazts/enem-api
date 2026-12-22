@@ -12,6 +12,7 @@ import tempfile
 from pathlib import Path
 
 import pytest
+from sqlalchemy import event
 
 TEST_DB = Path(tempfile.gettempdir()) / "enem_api_tests.db"
 
@@ -27,23 +28,33 @@ from app.database.session import Base, SessionLocal, engine  # noqa: E402
 from app.models.entities import (  # noqa: E402
     AnswerKey,
     Area,
+    AuditLog,
     Competency,
     Discipline,
     Exam,
     ExamBooklet,
     Question,
+    QuestionAlias,
     QuestionAlternative,
+    QuestionAsset,
     QuestionAttempt,
     QuestionDiscipline,
     QuestionOccurrence,
     QuestionReport,
     QuestionSkill,
     QuestionTopic,
+    QuestionVersion,
     Skill,
     Source,
     SourceDocument,
     Topic,
 )
+
+
+@event.listens_for(engine, "connect")
+def _skip_disk_syncs(connection, _record):
+    """Nobody needs this database after a power cut, and waiting for the disk is most of the run."""
+    connection.execute("PRAGMA synchronous=OFF")
 
 
 @pytest.fixture(scope="session", autouse=True)
@@ -71,13 +82,17 @@ def session():
 @pytest.fixture
 def clean_db(session):
     for model in (
+        AuditLog,
         AnswerKey,
+        QuestionAlias,
         QuestionAttempt,
         QuestionReport,
         QuestionSkill,
         QuestionTopic,
         QuestionDiscipline,
+        QuestionVersion,
         QuestionAlternative,
+        QuestionAsset,
         QuestionOccurrence,
         Question,
         Topic,

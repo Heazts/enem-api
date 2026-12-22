@@ -19,6 +19,7 @@ from app.models.entities import (
     ImportIssue,
     ImportJob,
     Question,
+    QuestionAlias,
     QuestionAlternative,
     QuestionAsset,
     QuestionOccurrence,
@@ -146,6 +147,25 @@ def run_integrity_checks(session: Session) -> dict:
 
     duplicates_pending = session.scalars(select(Question.id).where(Question.duplicate_of_id.is_not(None))).all()
     checks["questions_marked_duplicate"] = list(duplicates_pending)
+
+    identical = session.execute(
+        select(Question.year, Question.application, func.count())
+        .group_by(Question.year, Question.application, Question.content_hash)
+        .having(func.count() > 1)
+    ).all()
+    checks["identical_questions"] = [
+        {"year": year, "application": application, "copies": copies} for year, application, copies in identical
+    ]
+
+    # An old id must lead to one question, and not hide another one.
+    aliases_without_question = session.scalars(
+        select(QuestionAlias.old_id).where(QuestionAlias.question_id.not_in(select(Question.id)))
+    ).all()
+    checks["aliases_without_question"] = list(aliases_without_question)
+    aliases_of_live_questions = session.scalars(
+        select(QuestionAlias.old_id).join(Question, Question.id == QuestionAlias.old_id)
+    ).all()
+    checks["aliases_of_live_questions"] = list(aliases_of_live_questions)
 
     failures = {name: found for name, found in checks.items() if found}
     return {

@@ -35,34 +35,15 @@ from app.models.entities import (
     Exam,
     ExamBooklet,
     Question,
-    QuestionAttempt,
-    QuestionDiscipline,
+    QuestionAsset,
     QuestionOccurrence,
-    QuestionReport,
-    QuestionSkill,
-    QuestionSolution,
-    QuestionStatistic,
-    QuestionTopic,
-    QuestionVersion,
     SourceDocument,
 )
 from importer.catalog import DEFAULT_METADATA_DIR, available_years, load_year
 from importer.pipeline import BookletTarget
+from importer.question_history import questions_with_history
 
 ACTOR = "catalog-maintenance"
-
-# Rows that record something about a question beyond what the importer derives
-# from the PDF. Deleting the question would orphan or destroy them.
-HISTORY_MODELS = (
-    QuestionVersion,
-    QuestionReport,
-    QuestionAttempt,
-    QuestionSolution,
-    QuestionStatistic,
-    QuestionDiscipline,
-    QuestionTopic,
-    QuestionSkill,
-)
 
 
 def catalogued_booklet_keys(
@@ -280,15 +261,6 @@ def rekey_renamed_booklets(
     return result
 
 
-def _questions_with_history(session: Session, question_ids: set[str]) -> set[str]:
-    found: set[str] = set()
-    if not question_ids:
-        return found
-    for model in HISTORY_MODELS:
-        found.update(session.scalars(select(model.question_id).where(model.question_id.in_(question_ids)).distinct()))
-    return found
-
-
 def prune_stale_booklets(
     session: Session,
     *,
@@ -329,7 +301,7 @@ def prune_stale_booklets(
         else set()
     )
     only_stale = touched - shared
-    protected = _questions_with_history(session, only_stale)
+    protected = questions_with_history(session, only_stale)
     deletable = only_stale - protected
     status_by_id = (
         dict(session.execute(select(Question.id, Question.status).where(Question.id.in_(only_stale))).all())
@@ -415,3 +387,39 @@ def prune_stale_booklets(
             session.delete(booklet)
     session.flush()
     return result
+
+
+def prune_unused_assets(session: Session, assets_dir: Path, *, apply: bool = False) -> dict:
+    """Report, and with ``apply`` delete, the image files no question uses.
+
+    An import that attaches other images to a question, and the joining of two
+    copies of one, drop rows but leave their files behind. Any of those files can
+    be had again by importing its booklet.
+    """
+    in_use = {key.strip("/") for key in session.scalars(select(QuestionAsset.storage_key)) if key}
+    if not in_use:
+        raise ValueError("no question of this database has an image; refusing to call every file unused")
+
+    root = assets_dir.resolve()
+    unused = {
+        path: path.stat().st_size
+        for path in sorted((root / "questions").rglob("*"))
+        if path.is_file() and path.relative_to(root).as_posix() not in in_use
+    }
+    by_year: dict[str, int] = {}
+    for path in unused:
+        year = path.relative_to(root).parts[1]
+        by_year[year] = by_year.get(year, 0) + 1
+    if apply:
+        for path in unused:
+            path.unlink()
+        for folder in sorted((root / "questions").rglob("*"), reverse=True):
+            if folder.is_dir() and not any(folder.iterdir()):
+                folder.rmdir()
+    return {
+        "applied": apply,
+        "files_in_use": len(in_use),
+        "unused_files": len(unused),
+        "unused_megabytes": round(sum(unused.values()) / 1e6, 1),
+        "unused_by_year": by_year,
+    }
