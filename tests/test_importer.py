@@ -448,7 +448,7 @@ def test_unrelated_questions_are_not_duplicates():
 
 
 def test_api_key_is_stored_only_as_a_hash(session):
-    from app.security.api_keys import issue_api_key, redact, verify_api_key
+    from app.security.api_keys import issue_api_key, verify_api_key
 
     issued = issue_api_key(session, name="test", pepper="pepper-1")
     session.commit()
@@ -460,7 +460,6 @@ def test_api_key_is_stored_only_as_a_hash(session):
     # A different pepper must not validate the same plaintext.
     assert verify_api_key(session, issued.plaintext, "pepper-2") is None
     assert verify_api_key(session, "enem_live_wrong", "pepper-1") is None
-    assert issued.plaintext not in redact(issued.plaintext)
 
 
 def test_revoked_key_is_rejected(session):

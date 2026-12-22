@@ -13,11 +13,14 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import logging
 import secrets
+import time
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
 from sqlalchemy import select
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from app.models.entities import ApiKey
@@ -25,6 +28,12 @@ from app.models.entities import ApiKey
 LIVE_PREFIX = "enem_live"
 TEST_PREFIX = "enem_test"
 PREFIX_VISIBLE_CHARS = 8
+USE_INTERVAL_SECONDS = 300
+
+logger = logging.getLogger(__name__)
+
+# When this process last tried to write ``last_used_at``, by key id.
+_use_recorded_at: dict[str, float] = {}
 
 
 @dataclass(slots=True)
@@ -90,12 +99,23 @@ def verify_api_key(session: Session, plaintext: str, pepper: str) -> ApiKey | No
         if expires <= now:
             return None
 
-    record.last_used_at = now
     return record
 
 
-def redact(plaintext: str) -> str:
-    """Safe representation for logs: never log a complete key."""
-    if not plaintext:
-        return ""
-    return f"{plaintext[:12]}...{plaintext[-4:]}" if len(plaintext) > 20 else "***"
+def record_use(session: Session, record: ApiKey) -> None:
+    """Update ``last_used_at`` at most once per interval, without ever failing the request.
+
+    The attempt counts even when it fails: while an import holds the SQLite
+    write lock each attempt waits for seconds, and only one request should.
+    """
+    now = time.monotonic()
+    last_attempt = _use_recorded_at.get(record.id)
+    if last_attempt is not None and now - last_attempt < USE_INTERVAL_SECONDS:
+        return
+    _use_recorded_at[record.id] = now
+    try:
+        record.last_used_at = datetime.now(timezone.utc)
+        session.commit()
+    except SQLAlchemyError as exc:
+        session.rollback()
+        logger.warning("could not record the use of an API key: %s", exc)
