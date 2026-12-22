@@ -32,8 +32,8 @@ from importer.parsers.pdf_document import (
 from importer.pipeline import ImportStats
 from importer.validators.question_validator import QuestionCandidate, QuestionValidator
 
-PROVA = Path("data/raw/2024/regular/d1_cd1/prova/2024_PV_impresso_D1_CD1.pdf")
-GABARITO = Path("data/raw/2024/regular/d1_cd1/gabarito/2024_GB_impresso_D1_CD1.pdf")
+PROVA = Path("data/raw/2024/regular/enem-2024-regular-d1-cd1-azul/prova/2024_PV_impresso_D1_CD1.pdf")
+GABARITO = Path("data/raw/2024/regular/enem-2024-regular-d1-cd1-azul/gabarito/2024_GB_impresso_D1_CD1.pdf")
 MARKED_GABARITO_2010 = Path(
     "data/raw/2010/regular/enem-2010-regular-d1-cd1-azul/gabarito/dia1_caderno1_azul_com_gab.pdf"
 )

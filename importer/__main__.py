@@ -13,7 +13,7 @@ python -m importer prune-stale-booklets [--apply]
 python -m importer refresh-text [--year 2013] [--apply]
 python -m importer merge-duplicates [--year 2013] [--apply]
 python -m importer prune-assets [--apply]
-python -m importer taxonomy data/seed/taxonomy.json --reviewed-by "Curator Name"
+python -m importer taxonomy manifest.json --reviewed-by "Curator Name"
 """
 
 from __future__ import annotations

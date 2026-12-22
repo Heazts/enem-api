@@ -129,9 +129,9 @@ _buckets: dict[str, deque[float]] = defaultdict(deque)
 def rate_limiter(request: Request, api_key: ApiKey | None = Depends(current_api_key)) -> None:
     """Fixed-window limiter.
 
-    In-process by design for single-node and development use; ``REDIS_URL``
-    switches this to a shared bucket for multi-node deployments. Authenticated
-    callers get their key's own limit, so plans can differ per key.
+    Each process counts on its own, so with several workers the limit is per
+    worker. Authenticated callers get their key's own limit, so plans can differ
+    per key.
     """
     settings = get_settings()
     if not settings.rate_limit_enabled:
