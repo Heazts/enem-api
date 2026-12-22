@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.core.storage import Storage
@@ -322,12 +322,23 @@ class ImportPipeline:
         stats: ImportStats,
     ) -> Question:
         content_hash = extracted.content_hash(target.year)
+        # More than one stored question can hold this text: refresh-text corrects
+        # each copy in place instead of merging them. The one already printed in
+        # this booklet is the one to update; taking another would leave the
+        # booklet with two questions under the same number.
         question = self.session.scalar(
-            select(Question).where(
+            select(Question)
+            .outerjoin(
+                QuestionOccurrence,
+                and_(QuestionOccurrence.question_id == Question.id, QuestionOccurrence.booklet_id == booklet.id),
+            )
+            .where(
                 Question.year == target.year,
                 Question.application == target.application,
                 Question.content_hash == content_hash,
             )
+            .order_by(QuestionOccurrence.id.is_(None), Question.created_at, Question.id)
+            .limit(1)
         )
         created = question is None
         if question is None:

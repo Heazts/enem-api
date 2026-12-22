@@ -10,6 +10,7 @@ python -m importer audit
 python -m importer verify-sources --limit 25
 python -m importer rekey-booklets [--apply]
 python -m importer prune-stale-booklets [--apply]
+python -m importer refresh-text [--year 2013] [--apply]
 python -m importer taxonomy data/seed/taxonomy.json --reviewed-by "Curator Name"
 """
 
@@ -255,6 +256,30 @@ def cmd_rekey_booklets(args: argparse.Namespace) -> int:
     return 0 if not report["problems"] else 1
 
 
+def cmd_refresh_text(args: argparse.Namespace) -> int:
+    from sqlalchemy import select
+
+    from app.models.entities import Exam
+    from importer.text_refresh import refresh_edition
+
+    init_db()
+    query = select(Exam.id).order_by(Exam.year, Exam.application)
+    if args.year:
+        query = query.where(Exam.year == args.year)
+    with SessionLocal() as session:
+        exam_ids = session.scalars(query).all()
+
+    editions = []
+    for exam_id in exam_ids:
+        # One transaction per edition: questions are never shared between them.
+        with SessionLocal.begin() as session:
+            report = refresh_edition(session, session.get(Exam, exam_id), apply=args.apply)
+        logger.info("%s: %s of %s question(s) to correct", report["edition"], report["updated"], report["questions"])
+        editions.append(report)
+    print(json.dumps({"applied": args.apply, "editions": editions}, ensure_ascii=False, indent=2))
+    return 1 if any(report["left_alone"] for report in editions) else 0
+
+
 def cmd_issue_key(args: argparse.Namespace) -> int:
     from app.security.api_keys import issue_api_key
 
@@ -361,6 +386,14 @@ def build_parser() -> argparse.ArgumentParser:
     )
     rekey.add_argument("--apply", action="store_true", help="move them, keeping question ids, and write audit entries")
     rekey.set_defaults(func=cmd_rekey_booklets)
+
+    refresh = sub.add_parser(
+        "refresh-text",
+        help="correct stored questions to what the extractor reads today, keeping their ids (dry run by default)",
+    )
+    refresh.add_argument("--year", type=int)
+    refresh.add_argument("--apply", action="store_true", help="write the corrections and one audit entry for each")
+    refresh.set_defaults(func=cmd_refresh_text)
 
     issue_key = sub.add_parser(
         "issue-key",
