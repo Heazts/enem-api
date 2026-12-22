@@ -71,8 +71,6 @@ class QuestionFilters:
     day: int | None = None
     cancelled: bool | None = None
     has_image: bool | None = None
-    has_table: bool | None = None
-    has_equation: bool | None = None
     has_source_text: bool | None = None
     difficulty: str | None = None
     skill: str | None = None
@@ -109,8 +107,6 @@ def apply_filters(stmt: Select, filters: QuestionFilters) -> Select:
 
     for flag, column in (
         (filters.has_image, Question.has_image),
-        (filters.has_table, Question.has_table),
-        (filters.has_equation, Question.has_equation),
         (filters.has_source_text, Question.has_source_text),
     ):
         if flag is not None:
@@ -594,8 +590,6 @@ def serialize_question(
             is_official=question.difficulty_source == "official",
         ),
         "has_image": question.has_image,
-        "has_table": question.has_table,
-        "has_equation": question.has_equation,
         "has_source_text": question.has_source_text,
         "status": question.status,
         "data_quality_score": question.data_quality_score,

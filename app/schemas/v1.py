@@ -229,8 +229,6 @@ class QuestionBase(BaseModel):
     cancelled: bool
     difficulty: DifficultyOut
     has_image: bool
-    has_table: bool
-    has_equation: bool
     has_source_text: bool
     status: str
     data_quality_score: float | None
@@ -260,19 +258,6 @@ class QuestionWithAnswer(QuestionBase):
     answer_is_official: bool | None = None
     answer_source_page: int | None = None
     answer_source_erratum: AnswerSourceErratumOut | None = None
-
-
-class QuestionSummary(BaseModel):
-    id: str
-    year: int
-    number: int | None
-    language: str
-    area_slug: str | None
-    statement: str | None
-    cancelled: bool
-    has_image: bool
-    status: str
-    data_quality_score: float | None
 
 
 class YearOut(BaseModel):
