@@ -170,6 +170,10 @@ SECTION_END_RE = re.compile(
     re.IGNORECASE,
 )
 
+# The label of an area left blank for scratch work, printed under the last
+# alternative of a column in 2006-2010.
+SCRATCH_LABEL_RE = re.compile(r"^(?:rascunho\s*)+$", re.IGNORECASE)
+
 LANGUAGE_CODES = {
     "ingles": "en",
     "espanhol": "es",
@@ -319,20 +323,26 @@ class ExtractedQuestion:
 COVER_INSTRUCTIONS_RE = re.compile(
     r"^LEIA\s+ATENTAMENTE\s+(?:AS|ESTAS)\s+(?:SEGUINTES\s+)?INSTRU[CÇ][OÕ]ES", re.IGNORECASE
 )
+# The heading of the sheet for drafting the essay, the last page of the booklet
+# that has one.
+ESSAY_DRAFT_RE = re.compile(r"^TRANSCREVA\s+A\s+SUA\s+REDA[CÇ][AÃ]O", re.IGNORECASE)
 
 
 def _is_marker(text: str) -> bool:
     return bool(QUESTION_RE.match(text) or QUESTION_WORD_RE.match(text))
 
 
-def _cover_pages(lines: list[Line]) -> set[int]:
-    """Pages that hold the cover instructions and no question.
+def _pages_without_questions(lines: list[Line]) -> set[int]:
+    """Pages that hold the cover instructions or the essay draft sheet, and no question.
 
     One 2016 PPL file contains the whole booklet twice. The second cover follows
-    question 90 of the first copy and became part of its last alternative.
+    question 90 of the first copy and became part of its last alternative. The
+    draft sheet did the same with what it prints above its heading, such as the
+    year of the edition in 2014-2017.
     """
-    covers = {line.page for line in lines if COVER_INSTRUCTIONS_RE.match(line.text.strip())}
-    return covers - {line.page for line in lines if _is_marker(line.text.strip())}
+    texts = [(line.page, line.text.strip()) for line in lines]
+    sheets = {page for page, text in texts if COVER_INSTRUCTIONS_RE.match(text) or ESSAY_DRAFT_RE.match(text)}
+    return sheets - {page for page, text in texts if _is_marker(text)}
 
 
 def _language_block_gaps(lines: list[Line]) -> dict[int, tuple[int, int]]:
@@ -584,17 +594,22 @@ class QuestionExtractor:
             alternatives = []
             raw_lines = []
 
-        cover_pages = _cover_pages(lines)
+        pages_without_questions = _pages_without_questions(lines)
         language_block_gaps = _language_block_gaps(lines)
 
         for index, line in enumerate(lines):
             text = line.text
             stripped = text.strip()
 
-            if line.page in cover_pages and (current is not None or questions):
+            if line.page in pages_without_questions and (current is not None or questions):
                 if current is not None:
                     flush(line)
-                    section_breaks.append((line.page, line.column, line.y))
+                    # From the top of the page: a logo above the first line is
+                    # not a figure of the question before it either.
+                    section_breaks.append((line.page, 0, 0.0))
+                continue
+
+            if SCRATCH_LABEL_RE.match(stripped):
                 continue
 
             notice = FOREIGN_LANGUAGE_NOTICE_RE.search(stripped)
@@ -881,6 +896,9 @@ class QuestionExtractor:
         flush(None)
 
         if self.attach_images:
+            # What follows the last page with text is the back cover, and the
+            # logo printed on it is not a figure of the last question.
+            section_breaks.append((max((line.page for line in lines), default=0) + 1, 0, 0.0))
             self._attach_images(questions, parsed.images, section_breaks=section_breaks)
         return questions
 

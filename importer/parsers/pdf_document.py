@@ -8,6 +8,8 @@ touches. This module therefore:
 
 * assigns each text block to a column using the page mid-line and emits blocks
   in true reading order (page -> column -> vertical position);
+* discards page furniture - barcode, running header and footer, back cover - by
+  its text where that is enough and by its place on the page where it is not;
 * keeps the bounding box of every block so extracted content can be audited
   against the original page;
 * extracts embedded images, discarding template furniture by detecting bitmaps
@@ -26,6 +28,7 @@ import hashlib
 import logging
 import re
 from collections import Counter
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -44,8 +47,21 @@ DAY_MARKER_RE = re.compile(r"\d\s*[º°o]?\s*dia", re.IGNORECASE)
 # Per-page barcode. The alphabet varies by edition - "*010175AZ3*" in 2024,
 # "*AMAR75sab5*" in 2011 - so it is matched by shape rather than by a fixed
 # prefix. It names the booklet, so left in place it makes the same question
-# hash differently in each colour.
-BARCODE_RE = re.compile(r"^\*[A-Za-z0-9]{4,}\*$")
+# hash differently in each colour. The numbers printed beside it may come in the
+# same block: the year of the edition ("2015 *AZUL75SAB17*", "*amar25dom2* 2010")
+# or the number of the booklet ("01 *010175AZ32*").
+BARCODE = r"\*[A-Za-z0-9]{4,}\*"
+BARCODE_RE = re.compile(rf"^(?:\d{{1,4}}\s+)*{BARCODE}(?:\s+(?:{BARCODE}|\d{{1,4}}))*$")
+
+# A line that holds nothing but a year. It is the running header of 2010 and
+# 2013-2016 ("ENEM 2013", the word being a drawing) or the label of a chart axis.
+YEAR_LINE_RE = re.compile(r"^[^\S\n]*(?:19|20)\d{2}[^\S\n]*$", re.MULTILINE)
+YEARS_ONLY_RE = re.compile(r"^\s*(?:(?:19|20)\d{2}\s*)+$")
+NUMBERS_ONLY_RE = re.compile(r"^[\d\s]+$")
+
+# The running header and footer are looked for in this fraction of the page, at
+# its top and at its bottom.
+MARGIN_FRACTION = 0.15
 
 # A page with fewer characters than this almost certainly has no text layer.
 MIN_TEXT_CHARS_PER_PAGE = 80
@@ -132,6 +148,32 @@ class ParsedPdf:
         return self.recovered_blocks > 0
 
 
+@dataclass(slots=True)
+class _PageText:
+    """Text of one page while its furniture is still being told apart."""
+
+    height: float
+    # Blocks whose own text does not give them away as furniture.
+    blocks: list[TextBlock] = field(default_factory=list)
+    # Blocks already discarded; the barcode and the footer among them mark the
+    # lines on which nothing but furniture is printed.
+    furniture: list[TextBlock] = field(default_factory=list)
+    # Where a line holds nothing but a year, in whole points.
+    year_spots: set[tuple[int, int]] = field(default_factory=set)
+
+
+def _is_booklet_footer(text: str) -> bool:
+    """True for the running footer that identifies the booklet.
+
+    The separator changes between editions - "• ... 1º DIA • CADERNO 1 • AZUL"
+    in 2024, "CH - 1º dia | Caderno 1 - AZUL" in 2011 - so it is matched by the
+    day marker plus "caderno" rather than by any one separator. Left in place it
+    is appended to the statement, and because it names the colour the same
+    question then hashes differently in every booklet.
+    """
+    return "CADERNO" in text.upper() and bool(DAY_MARKER_RE.search(text))
+
+
 def _is_furniture(text: str) -> bool:
     """True for decorative watermark blocks that carry no exam content.
 
@@ -144,17 +186,7 @@ def _is_furniture(text: str) -> bool:
         return True
 
     stripped = text.strip()
-    if BARCODE_RE.match(stripped):
-        return True
-
-    # Running footer identifying the booklet. The separator changes between
-    # editions - "• ... 1º DIA • CADERNO 1 • AZUL" in 2024,
-    # "CH - 1º dia | Caderno 1 - AZUL" in 2011 - so it is matched by the day
-    # marker plus "caderno" rather than by any one separator. Left in place it
-    # is appended to the statement, and because it names the colour the same
-    # question then hashes differently in every booklet.
-    upper = stripped.upper()
-    if "CADERNO" in upper and DAY_MARKER_RE.search(stripped):
+    if BARCODE_RE.match(stripped) or _is_booklet_footer(stripped):
         return True
 
     # Watermark residue, but only when a watermark was actually present.
@@ -163,6 +195,67 @@ def _is_furniture(text: str) -> bool:
     if not WATERMARK_RE.search(stripped):
         return False
     return len(WATERMARK_RE.sub("", stripped).strip()) < 3
+
+
+def _year_spots(page: pymupdf.Page, contents: Iterable[str]) -> set[tuple[int, int]]:
+    """Positions on the page where a line holds nothing but a year.
+
+    Read line by line because the year of the header often comes in the block of
+    the page barcode, whose own position says nothing about it.
+    """
+    if not any(YEAR_LINE_RE.search(content) for content in contents):
+        return set()
+    return {
+        (round(line["bbox"][0]), round(line["bbox"][1]))
+        for block in page.get_text("dict", flags=pymupdf.TEXTFLAGS_BLOCKS)["blocks"]
+        for line in block.get("lines", ())
+        if YEAR_LINE_RE.fullmatch("".join(span["text"] for span in line["spans"]))
+    }
+
+
+def _content_blocks(pages: list[_PageText], repeat_page_fraction: float) -> list[TextBlock]:
+    """Blocks in reading order, without what only its place shows to be furniture.
+
+    Read as content, each of these joined whatever the previous column or page
+    ended with - usually alternative E of its last question:
+
+    * the year of the edition in the running header. By its text it could be the
+      label of a chart axis, so it is taken for the header only where the
+      document prints a year at that same spot on page after page;
+    * whatever shares a line with the page barcode (the header) or with the name
+      of the booklet (the footer): page and booklet numbers, "2ª aplicação";
+    * the numbers on a page that holds nothing else. It is the back cover, with
+      the year of the edition or the number of the booklet.
+    """
+    pages_per_spot = Counter(spot for page in pages for spot in page.year_spots)
+    threshold = max(2, int(len(pages) * repeat_page_fraction))
+    header_years = {spot for spot, count in pages_per_spot.items() if count >= threshold}
+
+    def in_header_year_spot(block: TextBlock) -> bool:
+        x, y = round(block.x0), round(block.y0)
+        return any(abs(x - spot_x) <= 1 and abs(y - spot_y) <= 1 for spot_x, spot_y in header_years)
+
+    content: list[TextBlock] = []
+    for page in pages:
+        margin = MARGIN_FRACTION * page.height
+        header_bottom = max(
+            (b.y1 for b in page.furniture if b.y1 <= margin and BARCODE_RE.match(b.text.strip())),
+            default=float("-inf"),
+        )
+        footer_top = min(
+            (b.y0 for b in page.furniture if b.y0 >= page.height - margin and _is_booklet_footer(b.text)),
+            default=float("inf"),
+        )
+        kept = [
+            block
+            for block in page.blocks
+            if block.y1 > header_bottom + 1
+            and block.y0 < footer_top - 1
+            and not (YEARS_ONLY_RE.match(block.text) and in_header_year_spot(block))
+        ]
+        if not all(NUMBERS_ONLY_RE.match(block.text) for block in kept):
+            content.extend(sorted(kept, key=lambda b: (b.column, b.y0, b.x0)))
+    return content
 
 
 class PdfDocumentParser:
@@ -197,6 +290,7 @@ class PdfDocumentParser:
             if recovered is not None and recovered.recovered:
                 parsed.recovery_summary = recovered.summary()
             raw_images: list[ExtractedImage] = []
+            page_texts: list[_PageText] = []
 
             for index in range(doc.page_count):
                 page = doc[index]
@@ -220,30 +314,30 @@ class PdfDocumentParser:
                 if fixes:
                     raw_blocks, rebuilt = self._apply_recovery(page, raw_blocks, fixes, parsed)
 
-                page_blocks: list[TextBlock] = []
+                page_text = _PageText(height=page.rect.height)
                 for index, (x0, y0, x1, y1, content, _no, btype) in enumerate(raw_blocks):
                     if btype != 0 or not content.strip():
                         continue
-                    if _is_furniture(content):
-                        continue
-                    page_blocks.append(
-                        TextBlock(
-                            page=number,
-                            column=0 if x0 < mid_x else 1,
-                            x0=x0,
-                            y0=y0,
-                            x1=x1,
-                            y1=y1,
-                            text=content,
-                            recovered=index in rebuilt,
-                        )
+                    block = TextBlock(
+                        page=number,
+                        column=0 if x0 < mid_x else 1,
+                        x0=x0,
+                        y0=y0,
+                        x1=x1,
+                        y1=y1,
+                        text=content,
+                        recovered=index in rebuilt,
                     )
-                page_blocks.sort(key=lambda b: (b.column, b.y0, b.x0))
-                parsed.blocks.extend(page_blocks)
+                    (page_text.furniture if _is_furniture(content) else page_text.blocks).append(block)
+                page_text.year_spots = _year_spots(
+                    page, (block.text for block in (*page_text.blocks, *page_text.furniture))
+                )
+                page_texts.append(page_text)
 
                 if extract_images:
                     raw_images.extend(self._page_images(doc, page, number, mid_x))
 
+            parsed.blocks = _content_blocks(page_texts, self.repeat_page_fraction)
             if extract_images:
                 parsed.images = self._drop_repeating(raw_images, doc.page_count)
             return parsed
