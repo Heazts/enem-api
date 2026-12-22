@@ -25,22 +25,25 @@ Este é o requisito que orienta todo o resto do projeto.
 
 ## Estado atual (verificável)
 
-Conferência do banco local em **05/12/2026**. Os números são contagens reais,
+Conferência do banco local em **21/12/2026**. Os números são contagens reais,
 não uma promessa de cobertura total. Reproduza com `python -m importer stats`
 e `python -m importer coverage`.
 
 | Métrica | Valor |
 |---|---|
-| Questões registradas (todos os status) | **11.261** |
-| Questões publicadas | **6.663** |
-| Questões em revisão | **4.598** |
-| Questões registradas em 2026 | 243 (213 publicadas, 30 em revisão) |
-| Cadernos importados | 311 |
-| Imagens associadas | 3.113 |
-| Documentos oficiais registrados | 578 |
+| Questões registradas (todos os status) | **9.972** |
+| Questões publicadas | **8.184** |
+| Questões em revisão | **1.788** |
+| Questões registradas em 2026 | 316 (307 publicadas, 9 em revisão) |
+| Cadernos importados | 321 |
+| Imagens associadas | 2.873 |
+| Documentos oficiais registrados | 611 |
 | Anos com questões | 1998–2003 e 2005–2026 |
 | Lacuna sem questões | 2004 |
 | Tags de tema/habilidade vinculadas | **0** (precisam de curadoria) |
+
+Das questões registradas, 1.109 são cópias: têm o mesmo texto de outra questão da mesma edição, uma
+por cor de caderno (ver [Corrigir o texto sem trocar o id](#corrigir-o-texto-sem-trocar-o-id)).
 
 O caderno ENEM 2024, 1º dia, Caderno 1 (Azul), tem 95 questões publicadas e
 serve de referência de importação ponta a ponta; isso não significa que os
@@ -185,6 +188,8 @@ python -m importer quarantine-published         # prévia de publicadas anuladas
 python -m importer quarantine-published --apply # move essas questões para revisão, com histórico
 python -m importer prune-stale-booklets         # prévia de cadernos do banco que saíram do catálogo
 python -m importer prune-stale-booklets --apply # remove-os (e o que só existia neles), com auditoria
+python -m importer refresh-text                 # prévia de questões cujo texto o extrator hoje lê de outro jeito
+python -m importer refresh-text --apply         # corrige o texto mantendo os ids, com auditoria
 python -m importer taxonomy manifest.json --reviewed-by "Nome do curador"
 python -m importer issue-key --name "curadoria local" --scopes admin
 ```
@@ -549,6 +554,56 @@ A seção de redação exige cuidado extra: no 1º dia ela fica **no meio** do c
 entre Linguagens e Ciências Humanas. Tratá-la como fim do caderno descarta todas as imagens de
 Ciências Humanas; ela é um intervalo a excluir, não um limite final.
 
+### Cabeçalho, rodapé e contracapa não são texto da questão
+
+O ano no alto da página ("... grau de liberdade. 2010") terminava na alternativa E, porque na ordem de
+leitura ele vem logo depois da coluna anterior. Quando a questão atravessa a página, ele caía no meio
+da frase: "Embora exista em 2013 algum percentual na gordura do peixe". A conferência dos 320 cadernos
+mostrou mais do que o ano:
+
+| O que entrava no texto | Onde |
+|---|---|
+| Ano da edição, no cabeçalho, na contracapa e na folha de rascunho da redação | 2010, 2013–2017 |
+| Código de barras com um número ao lado (`2015 *AZUL75SAB17*`) | 2010 PPL, 2014 PPL, 2015, 2020 |
+| "Rascunho", o título do espaço em branco sob a questão | 2006–2010 |
+| "2ª aplicação", o número do caderno ou o da página, na linha do rodapé | 2019–2021 |
+| Números do caderno e do dia, na contracapa | 2020–2026 |
+
+O que decide é a **posição na página**, nunca o valor. Um ano só é descartado se o caderno imprime um
+ano naquele mesmo ponto em pelo menos 25% das páginas; o resto, se divide a linha com o código de
+barras ou com o rodapé, ou se está numa página que só tem números. "No período de 2001 a 2006" e o
+"2014" no eixo de um gráfico continuam onde estavam. Na comparação do extrator antigo com o novo, em
+29 mil leituras, só saiu mobília e nenhuma palavra entrou.
+
+Pelo mesmo motivo, o logotipo da folha de rascunho e o da contracapa deixaram de ser figura da última
+questão (três casos, todos de 2009).
+
+### Corrigir o texto sem trocar o id
+
+Uma melhoria no extrator muda o texto, o texto muda o `content_hash`, e reimportar cria uma questão
+nova e apaga a antiga, com o id que clientes, respostas, relatos e versões de revisão citam. Para esse
+caso existe `refresh-text`: ele relê os PDFs, encontra cada questão pelo **lugar em que está impressa**
+(caderno, número e idioma, que não dependem do texto) e corrige o texto na mesma linha do banco. A
+questão é revalidada, e uma entrada de auditoria guarda o texto antigo e o novo.
+
+```bash
+python -m importer refresh-text                # relatório, sem gravar nada
+python -m importer refresh-text --year 2013    # só uma edição
+python -m importer refresh-text --apply        # corrige, uma transação por edição
+```
+
+Rode depois de melhorar o parser e **antes** de reimportar. Ele não toca, e lista em `left_alone`, a
+questão que não foi encontrada onde está impressa, a que os cadernos leem de formas diferentes, a que
+teve o texto corrigido fora do importador e a que mudou de conjunto de alternativas. Em
+`figures_to_pair` ficam as alternativas cujo único texto era mobília: elas são figuras, e só a
+importação do caderno as associa às imagens.
+
+Em 21/12/2026 foram corrigidas assim **1.582 questões**, e os 9.972 ids continuaram os mesmos.
+
+O código de barras traz a cor do caderno. Enquanto ele esteve no texto, cada cor tinha a sua cópia da
+mesma questão; com o texto limpo, 784 grupos (1.893 questões) ficaram idênticos. O relatório conta
+essas cópias em `identical`, mas não as funde, porque fundir abre mão dos ids das cópias.
+
 ### Alternativas em figura
 
 Em Matemática e Ciências da Natureza, muitas alternativas são diagramas: a letra é impressa
@@ -809,16 +864,20 @@ ser protegido pela configuração `API_KEY_ENABLED`.
 
 ## Próximos passos sugeridos
 
-1. **Ano do rodapé colado na alternativa E** ("... grau de liberdade. 2010") em 427 questões de 2010 e
-   2013–2017. Corrigir muda o hash de conteúdo, então a atualização precisa preservar os ids.
-2. **Acoplar OCR** às fórmulas em fontes de símbolo e às páginas sem camada de texto. O resultado
+1. **Fundir as cópias da mesma questão.** 784 grupos (1.893 questões) têm texto idêntico na mesma
+   edição, uma cópia por cor de caderno. Os ids das cópias precisam continuar respondendo.
+2. **Alternativas iguais entre si.** 62 questões publicadas têm duas ou mais alternativas com o mesmo
+   texto, porque gráficos e frações viraram texto corrido. Quem responde não consegue distingui-las.
+3. **Rodapé de 1998–2008** ("PROVA 1 — AMARELA — PÁGINA 5") no texto de cerca de 150 questões, todas em
+   revisão.
+4. **Acoplar OCR** às fórmulas em fontes de símbolo e às páginas sem camada de texto. O resultado
    tem de entrar marcado como transcrição automática, com confiança própria, nunca como leitura
    direta do PDF.
-3. Popular a taxonomia de disciplinas/assuntos e classificar questões — sempre com
+5. Popular a taxonomia de disciplinas/assuntos e classificar questões — sempre com
    `classification_method` e `confidence_score`, nunca como dado oficial.
-4. Associar o texto-base compartilhado (`support_text`) às questões que ele serve.
-5. FTS do PostgreSQL e busca semântica com pgvector.
-6. Painel de revisão com PDF e questão estruturada lado a lado.
+6. Associar o texto-base compartilhado (`support_text`) às questões que ele serve.
+7. FTS do PostgreSQL e busca semântica com pgvector.
+8. Painel de revisão com PDF e questão estruturada lado a lado.
 
 ---
 
