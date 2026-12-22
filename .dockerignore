@@ -1,5 +1,5 @@
 # Na imagem entram só o código e o catálogo. O banco, os PDFs e as imagens ficam
-# em data/, montada na execução. Um padrão sem barra só vale na raiz: daí os **/.
+# em data/, em volumes montados na execução. Um padrão sem barra só vale na raiz: daí os **/.
 .git/
 .github/
 .claude/
