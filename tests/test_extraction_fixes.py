@@ -9,7 +9,7 @@ from __future__ import annotations
 from pathlib import Path
 
 from importer.extractors.question_extractor import QuestionExtractor
-from importer.parsers.pdf_document import ParsedPdf, TextBlock
+from importer.parsers.pdf_document import ParsedPdf, TextBlock, _is_furniture
 from importer.validators.question_validator import QuestionCandidate, QuestionValidator
 
 
@@ -445,3 +445,76 @@ def test_second_cover_inside_the_file_does_not_join_the_last_alternative():
 
     assert [q.number for q in questions] == [90]
     assert questions[0].alternatives[-1].text == "cinco."
+
+
+# -- alternatives that are figures -------------------------------------------
+
+
+def test_command_read_as_alternative_a_goes_back_when_the_others_are_figures():
+    """2024, day 2, question 162: the grid of figures is read out of order."""
+    question = extract(
+        [
+            block("QUESTÃO 162", y=0),
+            block("Uma pessoa percorre as rampas da figura, em planos ortogonais ao da base.", y=5),
+            block("A projeção ortogonal, sobre o plano da base, da trajetória descrita é", y=10),
+            block("A\t", y=20),
+            block("D\t", y=20),
+            block("B\t", y=30),
+            block("E\t", y=30),
+            block("C\t", y=40),
+        ]
+    )[0]
+
+    assert [(a.letter, a.text) for a in question.alternatives] == [(letter, "") for letter in "ABCDE"]
+    assert question.statement.endswith("A projeção ortogonal, sobre o plano da base, da trajetória descrita é")
+
+
+def test_letter_that_ends_the_command_is_the_label_of_the_first_figure():
+    """2021 digital, day 2, question 139."""
+    blocks = [
+        block("QUESTÃO 139", y=0),
+        block("Uma pessoa dispõe de 6 tecidos e de 15 pedras ornamentais para as fantasias.", y=5),
+        block("A quantidade de fantasias diferentes é representada pela expressão", y=10),
+        *(block(letter, y=20 + 10 * n) for n, letter in enumerate("ABCDE")),
+    ]
+    question = extract(blocks)[0]
+
+    assert [(a.letter, a.text) for a in question.alternatives] == [(letter, "") for letter in "ABCDE"]
+    assert question.alternatives[0].label_y == 20
+    assert question.statement.endswith("A quantidade de fantasias diferentes é representada pela expressão")
+
+
+def test_mark_of_an_anchored_figure_is_not_a_text():
+    """2025, day 2, question 129."""
+    blocks = [block("QUESTÃO 129", y=0), block("Qual gráfico representa a situação descrita no texto?", y=5)]
+    blocks += [block(letter, y=10 + n) for n, letter in enumerate("ABCDE")] + [block("\ufffc", y=16)]
+
+    assert [a.text for a in extract(blocks)[0].alternatives] == [""] * 5
+
+
+def test_texts_and_figures_mixed_as_alternatives_are_held_for_review():
+    """2009, question 93: the credits of five paintings were read as their alternatives."""
+    candidate = QuestionCandidate(
+        number=93,
+        year=2009,
+        language="pt-BR",
+        statement="Enunciado suficientemente longo para ser considerado válido.",
+        alternative_letters=list("ABCDE"),
+        alternative_texts=["Acesso em: 9 jul. 2009.", "Athos Bulcão.", "Rubem Valentim.", "", "em: 5 set. 2009."],
+        alternative_has_image=[False, False, False, True, False],
+        official_answer="B",
+        cancelled=False,
+        source_document_id="doc",
+        source_page=3,
+        exam_present=True,
+        area_present=True,
+    )
+    result = QuestionValidator().validate(candidate)
+
+    assert result.status == "needs_review"
+    assert [issue.code for issue in result.blocking_issues] == ["MIXED_ALTERNATIVES"]
+
+
+def test_spaced_watermark_is_not_the_last_alternative():
+    """2025, second application: "E N E M 2 0 2 5" across the page."""
+    assert _is_furniture("E N E M 2 0 2 5 " * 6)

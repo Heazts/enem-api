@@ -222,7 +222,7 @@ def _is_furniture(text: str) -> bool:
     so a strict pattern-strip leaves residue behind. Counting the repetitions is
     robust to that: no genuine exam block repeats ``ENEM`` five times.
     """
-    if text.upper().count("ENEM") >= 5:
+    if "".join(text.upper().split()).count("ENEM") >= 5:  # 2025 spaces it: "E N E M 2 0 2 5"
         return True
 
     stripped = text.strip()

@@ -126,6 +126,12 @@ class QuestionValidator:
                     )
                 )
 
+        with_text = [bool((text or "").strip()) for text in candidate.alternative_texts]
+        if any(with_text) and not all(with_text):
+            # The booklets print five texts or five figures. A mix is a caption or
+            # a line of the statement read as an alternative.
+            add(ValidationIssue("MIXED_ALTERNATIVES", "Some alternatives are texts and others are figures"))
+
         if candidate.number is None or candidate.number <= 0:
             add(ValidationIssue("MISSING_NUMBER", "Question has no valid number"))
         elif candidate.number > 250:

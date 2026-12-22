@@ -222,6 +222,9 @@ LABEL_OVERLAP = 8
 LABEL_REACH = 20
 LABEL_COLUMN_WIDTH = 10
 
+# Stands in the text for a figure anchored to it, and says nothing by itself.
+OBJECT_MARK = "\ufffc"
+
 # The second column of questions starts at the middle of the page, or this close
 # to it.
 GUTTER = 12
@@ -258,6 +261,9 @@ class ExtractedAlternative:
     # if the alternative turns out to be real; when it is demoted back to
     # statement text, they go back with it - see ``_demoted_lines``.
     trailing: list[str] = field(default_factory=list)
+    # The line that holds nothing but this same letter, read as the end of the
+    # text: when the other alternatives are figures, it is the real label.
+    bare_label: Line | None = None
 
     @property
     def is_figure(self) -> bool:
@@ -413,6 +419,7 @@ def build_line_stream(blocks: list[TextBlock]) -> list[Line]:
         height = max(block.y1 - block.y0, 1.0)
         step = height / max(len(raw_lines), 1)
         for index, raw in enumerate(raw_lines):
+            raw = raw.replace(OBJECT_MARK, "")
             if not raw.strip():
                 continue
             lines.append(
@@ -533,10 +540,16 @@ class QuestionExtractor:
                     # at once - the 2022/2023 booklets draw every label twice
                     # ("A" alone, then "A <texto>"), and prose inside a comic
                     # strip opens lines with "A " ("A HIGH WALL WITH NO").
+                    #
+                    # Unless no other letter has a text: then the alternatives
+                    # are figures, and the one with a text is the command of the
+                    # question, "A projeção ortogonal ... é", read as a label.
                     chosen: dict[str, ExtractedAlternative] = {}
+                    with_text = {a.letter for a in alternatives if a.text.strip()}
+                    figures = len(with_text) == 1 and len({a.letter for a in alternatives}) == len(LETTERS)
                     for candidate in alternatives:
                         existing = chosen.get(candidate.letter)
-                        if existing is None or (candidate.text or "").strip():
+                        if existing is None or bool(candidate.text.strip()) != figures:
                             chosen[candidate.letter] = candidate
                     deduped = [chosen[letter] for letter in sorted(chosen)]
 
@@ -553,6 +566,18 @@ class QuestionExtractor:
                             f"ambiguous alternative letters ({len(alternatives)} found, {len(deduped)} distinct)"
                         )
                     alternatives = deduped
+
+            with_text = [a for a in alternatives if a.text.strip()]
+            if len(alternatives) == len(LETTERS) and len(with_text) == 1:
+                # 2020 and 2021 digital: "A quantidade ... é representada pela
+                # expressão", then a line with the A of the first figure.
+                (command,) = with_text
+                label = command.bare_label
+                if label is not None and command.source_lines[-1] == command.letter:
+                    statement_lines.extend(command.source_lines[:-1])
+                    command.text, command.source_lines = "", [command.letter]
+                    command.label_page, command.label_column = label.page, label.column
+                    command.label_x, command.label_y = label.x, label.y
 
             statement = normalize_text(" ".join(statement_lines))
 
@@ -907,6 +932,8 @@ class QuestionExtractor:
                 if skipping_trailing:
                     alternatives[-1].trailing.append(stripped)
                     continue
+                if stripped == alternatives[-1].letter:
+                    alternatives[-1].bare_label = line
                 alternatives[-1].text += " " + stripped
                 alternatives[-1].source_lines.append(stripped)
             else:
