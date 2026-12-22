@@ -27,6 +27,7 @@ from app.services.questions import (
     QuestionFilters,
     build_query,
     count_questions,
+    current_ids,
     load_full,
     random_questions,
     serialize_questions,
@@ -119,7 +120,8 @@ def create_simulation(
     """Build a randomised question set from the real catalogue."""
     seed = payload.seed if payload.seed is not None else random.randrange(1, 2**31)
     collected: list[Question] = []
-    seen: set[str] = set(payload.exclude_ids or [])
+    excluded = list(current_ids(db, payload.exclude_ids or []).values())
+    seen: set[str] = set(excluded)
 
     areas = payload.areas or [None]
     per_area = max(1, payload.questions // len(areas))
@@ -131,7 +133,7 @@ def create_simulation(
             years=payload.years,
             languages=payload.languages,
             disciplines=payload.disciplines,
-            exclude_ids=payload.exclude_ids,
+            exclude_ids=excluded,
         )
         for question in random_questions(db, filters, sample_limit, seed=seed):
             if question.id in seen:
@@ -173,7 +175,7 @@ def grade_simulation(
         )
 
     selected = {answer.question_id: answer.selected_answer for answer in payload.answers}
-    question_ids = list(selected)
+    current = current_ids(db, selected)
     rows = db.execute(
         select(
             Question.id,
@@ -190,19 +192,20 @@ def grade_simulation(
                 AnswerKey.letter.is_not(None),
             ),
         )
-        .where(Question.id.in_(question_ids))
+        .where(Question.id.in_(set(current.values())))
     ).all()
     by_id = {question_id: (cancelled, letter, page) for question_id, cancelled, letter, page in rows}
-    missing = [question_id for question_id in question_ids if question_id not in by_id]
+    missing = [question_id for question_id in selected if current[question_id] not in by_id]
     if missing:
         raise not_found("question", missing[0])
 
     graded = []
     for question_id, selected_answer in selected.items():
-        cancelled, official_answer, source_page = by_id[question_id]
+        cancelled, official_answer, source_page = by_id[current[question_id]]
         correct_answer = None if cancelled else official_answer
         graded.append(
             SimulationGradeItem(
+                # As it was sent, so the caller can match it with its own answer.
                 question_id=question_id,
                 selected_answer=selected_answer,
                 correct_answer=correct_answer,

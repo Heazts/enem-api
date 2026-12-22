@@ -317,6 +317,7 @@ class Question(TimestampMixin, Base):
     )
     assets: Mapped[list[QuestionAsset]] = relationship(back_populates="question", cascade="all, delete-orphan")
     answer_keys: Mapped[list[AnswerKey]] = relationship(back_populates="question", cascade="all, delete-orphan")
+    aliases: Mapped[list[QuestionAlias]] = relationship(back_populates="question", cascade="all, delete-orphan")
 
     __table_args__ = (
         CheckConstraint(
@@ -326,6 +327,17 @@ class Question(TimestampMixin, Base):
         Index("ix_questions_year_area", "year", "area_id"),
         Index("ix_questions_status_year", "status", "year"),
     )
+
+
+class QuestionAlias(TimestampMixin, Base):
+    """The id of a copy that was joined into another question, and still reaches it."""
+
+    __tablename__ = "question_aliases"
+
+    old_id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    question_id: Mapped[str] = mapped_column(ForeignKey("questions.id"), index=True)
+
+    question: Mapped[Question] = relationship(back_populates="aliases")
 
 
 class QuestionOccurrence(TimestampMixin, Base):

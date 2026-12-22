@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import random
+from collections.abc import Iterable
 from dataclasses import dataclass, field
 
 from sqlalchemy import Select, and_, case, func, or_, select
@@ -16,6 +17,7 @@ from app.models.entities import (
     Exam,
     ExamBooklet,
     Question,
+    QuestionAlias,
     QuestionAlternative,
     QuestionAttempt,
     QuestionDiscipline,
@@ -241,6 +243,23 @@ def apply_filters(stmt: Select, filters: QuestionFilters) -> Select:
     return stmt
 
 
+def current_ids(session: Session, question_ids: Iterable[str]) -> dict[str, str]:
+    """The id each question answers to today, by the id asked for.
+
+    The copies of a question were joined and their ids kept as aliases. An id that
+    is no alias maps to itself, whether or not there is a question behind it.
+    """
+    asked = set(question_ids)
+    joined = session.execute(
+        select(QuestionAlias.old_id, QuestionAlias.question_id).where(QuestionAlias.old_id.in_(asked))
+    ).all()
+    return {question_id: question_id for question_id in asked} | dict(joined)
+
+
+def current_id(session: Session, question_id: str) -> str:
+    return current_ids(session, [question_id])[question_id]
+
+
 def build_query(filters: QuestionFilters, *, sort: str = "year", order: str = "desc") -> Select:
     stmt = select(Question)
     stmt = apply_filters(stmt, filters)
@@ -453,9 +472,20 @@ class SerializationContext:
         return context
 
 
+def occurrences_in_order(question: Question) -> list[QuestionOccurrence]:
+    """Where the question was printed, first day and first booklet first.
+
+    The first one gives the question the number and the source it is shown with.
+    """
+    return sorted(
+        question.occurrences,
+        key=lambda o: (o.booklet.day or 0, o.booklet.booklet_number or 0, o.booklet.stable_key, o.number),
+    )
+
+
 def _occurrence_out(question: Question) -> list[OccurrenceOut]:
     out = []
-    for occurrence in question.occurrences:
+    for occurrence in occurrences_in_order(question):
         booklet = occurrence.booklet
         out.append(
             OccurrenceOut(
@@ -471,7 +501,7 @@ def _occurrence_out(question: Question) -> list[OccurrenceOut]:
 
 
 def _source_out(context: SerializationContext, question: Question) -> SourceOut | None:
-    occurrence = question.occurrences[0] if question.occurrences else None
+    occurrence = next(iter(occurrences_in_order(question)), None)
     if occurrence is None or not occurrence.source_document_id:
         return None
     document = context.documents.get(occurrence.source_document_id)
@@ -511,14 +541,14 @@ def serialize_question(
     if context is None:
         context = SerializationContext.build(session, [question])
     area = context.areas.get(question.area_id) if question.area_id else None
-    number = question.occurrences[0].number if question.occurrences else None
+    occurrences = _occurrence_out(question)
     asset_urls = {asset.id: asset.file_url for asset in question.assets}
 
     payload = {
         "id": question.id,
         "year": question.year,
         "application": question.application,
-        "number": number,
+        "number": occurrences[0].number if occurrences else None,
         "language": question.language,
         "area": AreaOut.model_validate(area) if area else None,
         "disciplines": context.disciplines.get(question.id, []),
@@ -569,7 +599,7 @@ def serialize_question(
         "status": question.status,
         "data_quality_score": question.data_quality_score,
         "extraction_confidence": question.extraction_confidence,
-        "occurrences": _occurrence_out(question),
+        "occurrences": occurrences,
         "source": _source_out(context, question),
         "created_at": question.created_at,
         "updated_at": question.updated_at,

@@ -17,7 +17,6 @@ from app.models.entities import (
     Exam,
     Question,
     QuestionAttempt,
-    QuestionOccurrence,
     QuestionReport,
     SourceDocument,
 )
@@ -38,7 +37,9 @@ from app.services.questions import (
     QuestionFilters,
     build_query,
     count_questions,
+    current_id,
     load_full,
+    occurrences_in_order,
     random_questions,
     response_stats_for,
     serialize_question,
@@ -207,7 +208,7 @@ def get_question(
     language: str | None = Query(None, description="Answer language for the foreign language block"),
     db: Session = Depends(get_db),
 ):
-    stmt = select(Question).where(Question.id == question_id)
+    stmt = select(Question).where(Question.id == current_id(db, question_id))
     found = load_full(db, stmt)
     if not found:
         raise not_found("question", question_id)
@@ -220,6 +221,7 @@ def submit_question_response(
     payload: QuestionAttemptRequest,
     db: Session = Depends(get_db),
 ):
+    question_id = current_id(db, question_id)
     question = db.get(Question, question_id)
     if question is None:
         raise not_found("question", question_id)
@@ -291,6 +293,7 @@ def report_question(
     payload: QuestionReportRequest,
     db: Session = Depends(get_db),
 ):
+    question_id = current_id(db, question_id)
     if db.get(Question, question_id) is None:
         raise not_found("question", question_id)
     report = QuestionReport(
@@ -314,11 +317,11 @@ def report_question(
 @router.get("/{question_id}/source", response_model=Envelope[SourceOut])
 def question_source(question_id: str, db: Session = Depends(get_db)):
     """Full provenance chain for one question."""
-    question = db.get(Question, question_id)
+    question = db.get(Question, current_id(db, question_id))
     if question is None:
         raise not_found("question", question_id)
 
-    occurrence = db.scalar(select(QuestionOccurrence).where(QuestionOccurrence.question_id == question_id))
+    occurrence = next(iter(occurrences_in_order(question)), None)
     if occurrence is None or occurrence.source_document_id is None:
         raise not_found("source", question_id)
 

@@ -11,6 +11,8 @@ python -m importer verify-sources --limit 25
 python -m importer rekey-booklets [--apply]
 python -m importer prune-stale-booklets [--apply]
 python -m importer refresh-text [--year 2013] [--apply]
+python -m importer merge-duplicates [--year 2013] [--apply]
+python -m importer prune-assets [--apply]
 python -m importer taxonomy data/seed/taxonomy.json --reviewed-by "Curator Name"
 """
 
@@ -256,11 +258,11 @@ def cmd_rekey_booklets(args: argparse.Namespace) -> int:
     return 0 if not report["problems"] else 1
 
 
-def cmd_refresh_text(args: argparse.Namespace) -> int:
+def _for_each_edition(args: argparse.Namespace, work, progress) -> int:
+    """Run ``work`` on the editions asked for and print what it reports about each."""
     from sqlalchemy import select
 
     from app.models.entities import Exam
-    from importer.text_refresh import refresh_edition
 
     init_db()
     query = select(Exam.id).order_by(Exam.year, Exam.application)
@@ -273,11 +275,40 @@ def cmd_refresh_text(args: argparse.Namespace) -> int:
     for exam_id in exam_ids:
         # One transaction per edition: questions are never shared between them.
         with SessionLocal.begin() as session:
-            report = refresh_edition(session, session.get(Exam, exam_id), apply=args.apply)
-        logger.info("%s: %s of %s question(s) to correct", report["edition"], report["updated"], report["questions"])
+            report = work(session, session.get(Exam, exam_id), apply=args.apply)
+        logger.info("%s: %s", report["edition"], progress(report))
         editions.append(report)
     print(json.dumps({"applied": args.apply, "editions": editions}, ensure_ascii=False, indent=2))
     return 1 if any(report["left_alone"] for report in editions) else 0
+
+
+def cmd_refresh_text(args: argparse.Namespace) -> int:
+    from importer.text_refresh import refresh_edition
+
+    return _for_each_edition(
+        args, refresh_edition, lambda report: f"{report['updated']} of {report['questions']} question(s) to correct"
+    )
+
+
+def cmd_merge_duplicates(args: argparse.Namespace) -> int:
+    from importer.deduplication.merger import merge_edition
+
+    return _for_each_edition(
+        args, merge_edition, lambda report: f"{report['copies_joined']} copies of {report['repeated_questions']}"
+    )
+
+
+def cmd_prune_assets(args: argparse.Namespace) -> int:
+    from importer.maintenance import prune_unused_assets
+
+    settings = get_settings()
+    if settings.storage_backend.lower() != "local":
+        raise ValueError("prune-assets only looks at files kept on disk (STORAGE_BACKEND=local)")
+    init_db()
+    with SessionLocal() as session:
+        report = prune_unused_assets(session, Path(settings.assets_dir), apply=args.apply)
+    print(json.dumps(report, ensure_ascii=False, indent=2))
+    return 0
 
 
 def cmd_issue_key(args: argparse.Namespace) -> int:
@@ -394,6 +425,21 @@ def build_parser() -> argparse.ArgumentParser:
     refresh.add_argument("--year", type=int)
     refresh.add_argument("--apply", action="store_true", help="write the corrections and one audit entry for each")
     refresh.set_defaults(func=cmd_refresh_text)
+
+    merge = sub.add_parser(
+        "merge-duplicates",
+        help="join the copies of a question into one, whose id the others then lead to (dry run by default)",
+    )
+    merge.add_argument("--year", type=int)
+    merge.add_argument("--apply", action="store_true", help="join them and write one audit entry for each copy")
+    merge.set_defaults(func=cmd_merge_duplicates)
+
+    prune_assets = sub.add_parser(
+        "prune-assets",
+        help="delete the image files no question uses any more (dry run by default)",
+    )
+    prune_assets.add_argument("--apply", action="store_true", help="delete the files")
+    prune_assets.set_defaults(func=cmd_prune_assets)
 
     issue_key = sub.add_parser(
         "issue-key",

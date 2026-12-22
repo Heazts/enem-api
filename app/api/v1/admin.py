@@ -29,7 +29,7 @@ from app.schemas.v1 import (
     QuestionReviewDecisionRequest,
     ReviewQuestionOut,
 )
-from app.services.questions import serialize_questions
+from app.services.questions import current_id, serialize_questions
 from importer.text_quality import is_undecodable
 from importer.validators.question_validator import FIRST_YEAR_WITH_AREAS
 
@@ -222,7 +222,7 @@ def decide_question_review(
             selectinload(Question.alternatives),
             selectinload(Question.occurrences),
         )
-        .where(Question.id == question_id)
+        .where(Question.id == current_id(db, question_id))
         .with_for_update()
     )
     if question is None:
