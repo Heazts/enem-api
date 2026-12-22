@@ -9,10 +9,19 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import ApiError, PageParams, answer_access, not_found, paginate, pagination_params
+from app.api.v1.deps import (
+    ApiError,
+    PageParams,
+    answer_access,
+    current_api_key,
+    not_found,
+    paginate,
+    pagination_params,
+)
 from app.database.session import get_db
 from app.models.entities import (
     AnswerKey,
+    ApiKey,
     Area,
     Exam,
     Question,
@@ -35,15 +44,15 @@ from app.schemas.v1 import (
 )
 from app.services.questions import (
     QuestionFilters,
-    build_query,
     count_questions,
     current_id,
     load_full,
-    occurrences_in_order,
+    questions_page,
     random_questions,
     response_stats_for,
     serialize_question,
     serialize_questions,
+    shown_occurrence,
 )
 
 router = APIRouter(prefix="/questions", tags=["questions"])
@@ -69,11 +78,9 @@ def filter_params(
     day: int | None = Query(None, ge=1, le=2),
     cancelled: bool | None = None,
     has_image: bool | None = None,
-    has_table: bool | None = None,
-    has_equation: bool | None = None,
-    has_source_text: bool | None = None,
+    has_source_text: bool | None = Query(None, description='The text contains "Disponível em"'),
     difficulty: str | None = Query(None, pattern="^(very_easy|easy|medium|hard|very_hard|unknown)$"),
-    search: str | None = Query(None, min_length=2, max_length=200),
+    search: str | None = Query(None, min_length=2, max_length=200, description="Case and accents do not matter"),
     skill: str | None = Query(None, max_length=20, description="Official skill, e.g. H1C6"),
     include_unpublished: bool = Query(False, description="Include questions that have not passed validation"),
 ) -> QuestionFilters:
@@ -96,8 +103,6 @@ def filter_params(
         day=day,
         cancelled=cancelled,
         has_image=has_image,
-        has_table=has_table,
-        has_equation=has_equation,
         has_source_text=has_source_text,
         difficulty=difficulty,
         skill=skill,
@@ -115,10 +120,10 @@ def list_questions(
     include_answer: bool = Depends(answer_access),
     db: Session = Depends(get_db),
 ):
-    total = count_questions(db, filters)
-    stmt = build_query(filters, sort=sort, order=order).offset(page_params.offset).limit(page_params.limit)
-    questions = load_full(db, stmt)
-    data = serialize_questions(db, questions, include_answer=include_answer)
+    questions, total = questions_page(
+        db, filters, offset=page_params.offset, limit=page_params.limit, sort=sort, order=order
+    )
+    data = serialize_questions(db, questions, include_answer=include_answer, filters=filters)
     return paginate(data, page_params, total)
 
 
@@ -193,12 +198,12 @@ def facets(filters: QuestionFilters = Depends(filter_params), db: Session = Depe
 def random_question(
     filters: QuestionFilters = Depends(filter_params),
     limit: int = Query(1, ge=1, le=90),
-    seed: int | None = Query(None, description="Set for a reproducible sample"),
+    seed: int | None = Query(None, ge=-(2**63), lt=2**63, description="Set for a reproducible sample"),
     include_answer: bool = Depends(answer_access),
     db: Session = Depends(get_db),
 ):
     questions = random_questions(db, filters, limit, seed=seed)
-    return Envelope(data=serialize_questions(db, questions, include_answer=include_answer))
+    return Envelope(data=serialize_questions(db, questions, include_answer=include_answer, filters=filters))
 
 
 @router.get("/{question_id}", response_model=Envelope[QuestionPublic | QuestionWithAnswer])
@@ -215,7 +220,16 @@ def get_question(
     return Envelope(data=serialize_question(db, found[0], include_answer=include_answer, language=language))
 
 
-@router.post("/{question_id}/responses", response_model=Envelope[QuestionAttemptOut])
+def _grading_access(api_key: ApiKey | None = Depends(current_api_key)) -> None:
+    """Saying whether a letter is right gives the answer away in five tries at most."""
+    answer_access(include_answer=True, api_key=api_key)
+
+
+@router.post(
+    "/{question_id}/responses",
+    response_model=Envelope[QuestionAttemptOut],
+    dependencies=[Depends(_grading_access)],
+)
 def submit_question_response(
     question_id: str,
     payload: QuestionAttemptRequest,
@@ -321,7 +335,7 @@ def question_source(question_id: str, db: Session = Depends(get_db)):
     if question is None:
         raise not_found("question", question_id)
 
-    occurrence = next(iter(occurrences_in_order(question)), None)
+    occurrence = shown_occurrence(question)
     if occurrence is None or occurrence.source_document_id is None:
         raise not_found("source", question_id)
 

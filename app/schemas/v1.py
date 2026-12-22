@@ -12,13 +12,31 @@ Two rules shape these models:
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Annotated, Any, Generic, Literal, TypeVar
 from uuid import UUID
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, model_validator
 
 T = TypeVar("T")
+
+
+def _as_utc(value: datetime) -> datetime:
+    """Every stored date-time is UTC, but SQLite gives it back without saying so."""
+    return value.replace(tzinfo=timezone.utc) if value.tzinfo is None else value.astimezone(timezone.utc)
+
+
+UtcDateTime = Annotated[datetime, AfterValidator(_as_utc)]
+
+
+def _without_nul(value: str) -> str:
+    if "\0" in value:
+        raise ValueError("must not contain NUL characters")
+    return value
+
+
+# PostgreSQL stores no NUL.
+FreeText = Annotated[str, AfterValidator(_without_nul)]
 
 
 class Pagination(BaseModel):
@@ -96,7 +114,7 @@ class ClassifiedDiscipline(BaseModel):
     source_document_id: str | None = None
     source_page: int | None = None
     verified_by: str | None = None
-    verified_at: datetime | None = None
+    verified_at: UtcDateTime | None = None
 
 
 class ClassifiedTopic(BaseModel):
@@ -112,7 +130,7 @@ class ClassifiedTopic(BaseModel):
     source_document_id: str | None = None
     source_page: int | None = None
     verified_by: str | None = None
-    verified_at: datetime | None = None
+    verified_at: UtcDateTime | None = None
 
 
 class ClassifiedSkill(BaseModel):
@@ -127,7 +145,7 @@ class ClassifiedSkill(BaseModel):
     source_document_id: str | None = None
     source_page: int | None = None
     verified_by: str | None = None
-    verified_at: datetime | None = None
+    verified_at: UtcDateTime | None = None
 
 
 class QuestionResponseStats(BaseModel):
@@ -192,7 +210,7 @@ class SourceOut(BaseModel):
     original_filename: str | None
     document_sha256: str | None
     page: int | None
-    retrieved_at: datetime | None
+    retrieved_at: UtcDateTime | None
     is_official: bool
     license_note: str | None = None
     redistributable: bool | None = None
@@ -229,16 +247,14 @@ class QuestionBase(BaseModel):
     cancelled: bool
     difficulty: DifficultyOut
     has_image: bool
-    has_table: bool
-    has_equation: bool
-    has_source_text: bool
+    has_source_text: bool = Field(description='The text contains "Disponível em", the way the exam credits a source')
     status: str
     data_quality_score: float | None
     extraction_confidence: float | None
     occurrences: list[OccurrenceOut] = Field(default_factory=list)
     source: SourceOut | None = None
-    created_at: datetime | None = None
-    updated_at: datetime | None = None
+    created_at: UtcDateTime | None = None
+    updated_at: UtcDateTime | None = None
 
 
 class QuestionPublic(QuestionBase):
@@ -260,19 +276,6 @@ class QuestionWithAnswer(QuestionBase):
     answer_is_official: bool | None = None
     answer_source_page: int | None = None
     answer_source_erratum: AnswerSourceErratumOut | None = None
-
-
-class QuestionSummary(BaseModel):
-    id: str
-    year: int
-    number: int | None
-    language: str
-    area_slug: str | None
-    statement: str | None
-    cancelled: bool
-    has_image: bool
-    status: str
-    data_quality_score: float | None
 
 
 class YearOut(BaseModel):
@@ -323,7 +326,7 @@ class CountOut(BaseModel):
 
 class QuestionReportRequest(BaseModel):
     category: Literal["statement", "alternatives", "answer", "image", "source", "other"]
-    description: str = Field(min_length=5, max_length=2000)
+    description: FreeText = Field(min_length=5, max_length=2000)
 
 
 class QuestionReportOut(BaseModel):
@@ -337,20 +340,20 @@ class ReviewAlternativeCorrection(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     letter: Literal["A", "B", "C", "D", "E"]
-    text: str = Field(max_length=10000)
+    text: FreeText = Field(max_length=10000)
 
 
 class QuestionReviewDecisionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     decision: Literal["publish", "reject", "reopen"]
-    note: str = Field(min_length=5, max_length=2000)
+    note: FreeText = Field(min_length=5, max_length=2000)
     area_slug: str | None = Field(default=None, min_length=1, max_length=60)
-    statement: str | None = Field(default=None, min_length=1, max_length=20000)
+    statement: FreeText | None = Field(default=None, min_length=1, max_length=20000)
     alternatives: list[ReviewAlternativeCorrection] | None = Field(default=None, min_length=5, max_length=5)
     answer_letter: Literal["A", "B", "C", "D", "E"] | None = None
     answer_source_document_id: str | None = None
-    answer_source_page: int | None = Field(default=None, ge=1)
+    answer_source_page: int | None = Field(default=None, ge=1, le=1000)
 
     @model_validator(mode="after")
     def validate_answer_source_pair(self):
@@ -397,14 +400,14 @@ class QuestionReportAdminOut(BaseModel):
     description: str
     status: str
     resolution_note: str | None
-    created_at: datetime
+    created_at: UtcDateTime
 
 
 class QuestionReportResolutionRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     status: Literal["investigating", "resolved", "dismissed"]
-    resolution_note: str | None = Field(default=None, min_length=5, max_length=2000)
+    resolution_note: FreeText | None = Field(default=None, min_length=5, max_length=2000)
 
 
 class DatasetOut(BaseModel):
@@ -414,7 +417,7 @@ class DatasetOut(BaseModel):
     source_documents: int
     exams: int
     years_available: list[int]
-    last_updated_at: datetime | None
+    last_updated_at: UtcDateTime | None
 
 
 class StatsOut(BaseModel):

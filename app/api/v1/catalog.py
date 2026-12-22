@@ -30,15 +30,15 @@ from app.schemas.v1 import (
     DisciplineOut,
     Envelope,
     ExamOut,
+    QuestionPublic,
+    QuestionWithAnswer,
     SkillOut,
     TopicOut,
     YearOut,
 )
 from app.services.questions import (
     QuestionFilters,
-    build_query,
-    count_questions,
-    load_full,
+    questions_page,
     serialize_questions,
 )
 
@@ -46,10 +46,8 @@ router = APIRouter(tags=["catalog"])
 
 
 def _questions_for(db: Session, filters: QuestionFilters, page_params: PageParams, include_answer: bool):
-    total = count_questions(db, filters)
-    stmt = build_query(filters).offset(page_params.offset).limit(page_params.limit)
-    questions = load_full(db, stmt)
-    data = serialize_questions(db, questions, include_answer=include_answer)
+    questions, total = questions_page(db, filters, offset=page_params.offset, limit=page_params.limit)
+    data = serialize_questions(db, questions, include_answer=include_answer, filters=filters)
     return paginate(data, page_params, total)
 
 
@@ -80,7 +78,7 @@ def list_years(db: Session = Depends(get_db)):
 
 @router.get("/exams", response_model=Envelope[list[ExamOut]])
 def list_exams(
-    year: int | None = Query(None),
+    year: int | None = Query(None, ge=1998, le=2100),
     page_params: PageParams = Depends(pagination_params),
     db: Session = Depends(get_db),
 ):
@@ -90,7 +88,9 @@ def list_exams(
     total = int(
         db.scalar(select(func.count(Exam.id)).where(Exam.year == year) if year else select(func.count(Exam.id))) or 0
     )
-    exams = db.scalars(stmt.order_by(Exam.year.desc()).offset(page_params.offset).limit(page_params.limit)).all()
+    exams = db.scalars(
+        stmt.order_by(Exam.year.desc(), Exam.application).offset(page_params.offset).limit(page_params.limit)
+    ).all()
     return paginate([ExamOut.model_validate(e) for e in exams], page_params, total)
 
 
@@ -107,11 +107,15 @@ def exam_booklets(exam_id: str, db: Session = Depends(get_db)):
     exam = db.get(Exam, exam_id)
     if exam is None:
         raise not_found("exam", exam_id)
-    booklets = db.scalars(select(ExamBooklet).where(ExamBooklet.exam_id == exam_id).order_by(ExamBooklet.day)).all()
+    booklets = db.scalars(
+        select(ExamBooklet)
+        .where(ExamBooklet.exam_id == exam_id)
+        .order_by(ExamBooklet.day, ExamBooklet.booklet_number, ExamBooklet.stable_key)
+    ).all()
     return Envelope(data=[BookletOut.model_validate(b) for b in booklets])
 
 
-@router.get("/exams/{exam_id}/questions")
+@router.get("/exams/{exam_id}/questions", response_model=Envelope[list[QuestionPublic | QuestionWithAnswer]])
 def exam_questions(
     exam_id: str,
     page_params: PageParams = Depends(pagination_params),
@@ -125,7 +129,7 @@ def exam_questions(
 
 @router.get("/areas", response_model=Envelope[list[AreaOut]])
 def list_areas(db: Session = Depends(get_db)):
-    areas = db.scalars(select(Area).order_by(Area.name)).all()
+    areas = db.scalars(select(Area).order_by(Area.name, Area.slug)).all()
     return Envelope(data=[AreaOut.model_validate(a) for a in areas])
 
 
@@ -137,7 +141,7 @@ def get_area(slug: str, db: Session = Depends(get_db)):
     return Envelope(data=AreaOut.model_validate(area))
 
 
-@router.get("/areas/{slug}/questions")
+@router.get("/areas/{slug}/questions", response_model=Envelope[list[QuestionPublic | QuestionWithAnswer]])
 def area_questions(
     slug: str,
     page_params: PageParams = Depends(pagination_params),
@@ -151,7 +155,7 @@ def area_questions(
 
 @router.get("/disciplines", response_model=Envelope[list[DisciplineOut]])
 def list_disciplines(area: str | None = Query(None), db: Session = Depends(get_db)):
-    stmt = select(Discipline).order_by(Discipline.name)
+    stmt = select(Discipline).order_by(Discipline.name, Discipline.slug)
     if area:
         stmt = stmt.where(Discipline.area_id.in_(select(Area.id).where(Area.slug == area)))
     return Envelope(data=[DisciplineOut.model_validate(d) for d in db.scalars(stmt).all()])
@@ -171,12 +175,12 @@ def discipline_topics(slug: str, db: Session = Depends(get_db)):
     if discipline is None:
         raise not_found("discipline", slug)
     topics = db.scalars(
-        select(Topic).where(Topic.discipline_id == discipline.id).order_by(Topic.depth, Topic.name)
+        select(Topic).where(Topic.discipline_id == discipline.id).order_by(Topic.depth, Topic.name, Topic.id)
     ).all()
     return Envelope(data=[TopicOut.model_validate(t) for t in topics])
 
 
-@router.get("/disciplines/{slug}/questions")
+@router.get("/disciplines/{slug}/questions", response_model=Envelope[list[QuestionPublic | QuestionWithAnswer]])
 def discipline_questions(
     slug: str,
     page_params: PageParams = Depends(pagination_params),
@@ -194,7 +198,7 @@ def list_topics(
     parent: str | None = Query(None),
     db: Session = Depends(get_db),
 ):
-    stmt = select(Topic).order_by(Topic.depth, Topic.name)
+    stmt = select(Topic).order_by(Topic.depth, Topic.name, Topic.id)
     if discipline:
         stmt = stmt.where(Topic.discipline_id.in_(select(Discipline.id).where(Discipline.slug == discipline)))
     if parent:
@@ -202,7 +206,7 @@ def list_topics(
     return Envelope(data=[TopicOut.model_validate(t) for t in db.scalars(stmt).all()])
 
 
-@router.get("/topics/{slug}/questions")
+@router.get("/topics/{slug}/questions", response_model=Envelope[list[QuestionPublic | QuestionWithAnswer]])
 def topic_questions(
     slug: str,
     page_params: PageParams = Depends(pagination_params),
@@ -219,7 +223,7 @@ def list_skills(area: str | None = Query(None), db: Session = Depends(get_db)):
     stmt = select(Skill, Competency).outerjoin(Competency, Competency.id == Skill.competency_id)
     if area:
         stmt = stmt.where(Skill.area_id.in_(select(Area.id).where(Area.slug == area)))
-    rows = db.execute(stmt.order_by(Competency.code, Skill.code)).all()
+    rows = db.execute(stmt.order_by(Competency.code, Skill.code, Skill.id)).all()
     return Envelope(
         data=[
             SkillOut(
@@ -255,7 +259,7 @@ def get_skill(code: str, db: Session = Depends(get_db)):
     )
 
 
-@router.get("/booklets/{stable_key}/questions")
+@router.get("/booklets/{stable_key}/questions", response_model=Envelope[list[QuestionPublic | QuestionWithAnswer]])
 def booklet_questions(
     stable_key: str,
     page_params: PageParams = Depends(pagination_params),

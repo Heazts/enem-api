@@ -17,6 +17,8 @@ from app.models.entities import AnswerKey, Area, Question, QuestionOccurrence, S
 from app.schemas.v1 import (
     DatasetOut,
     Envelope,
+    QuestionPublic,
+    QuestionWithAnswer,
     SimulationGradeItem,
     SimulationGradeRequest,
     SimulationOut,
@@ -27,9 +29,9 @@ from app.services.questions import (
     QuestionFilters,
     apply_filters,
     build_query,
-    count_questions,
     current_ids,
     load_full,
+    questions_page,
     random_questions,
     serialize_questions,
 )
@@ -93,19 +95,17 @@ def dataset(db: Session = Depends(get_db)):
     )
 
 
-@router.get("/search")
+@router.get("/search", response_model=Envelope[list[QuestionPublic | QuestionWithAnswer]])
 def search(
     q: str = Query(..., min_length=2, max_length=200, description="Full text query"),
-    year: int | None = None,
+    year: int | None = Query(None, ge=1998, le=2100),
     area: str | None = None,
     page_params: PageParams = Depends(pagination_params),
     include_answer: bool = Depends(answer_access),
     db: Session = Depends(get_db),
 ):
     filters = QuestionFilters(search=q, year=year, area=area)
-    total = count_questions(db, filters)
-    stmt = build_query(filters).offset(page_params.offset).limit(page_params.limit)
-    questions = load_full(db, stmt)
+    questions, total = questions_page(db, filters, offset=page_params.offset, limit=page_params.limit)
     data = serialize_questions(db, questions, include_answer=include_answer)
     envelope = paginate(data, page_params, total)
     envelope.meta["query"] = q

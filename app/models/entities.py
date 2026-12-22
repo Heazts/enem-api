@@ -230,17 +230,6 @@ class Skill(TimestampMixin, Base):
 # Questions
 # ---------------------------------------------------------------------------
 
-QUESTION_STATUSES = (
-    "pending",
-    "processing",
-    "needs_review",
-    "validated",
-    "published",
-    "rejected",
-)
-
-DIFFICULTIES = ("very_easy", "easy", "medium", "hard", "very_hard", "unknown")
-
 
 class Question(TimestampMixin, Base):
     """A logical question, independent of the booklet it appeared in."""
@@ -286,8 +275,6 @@ class Question(TimestampMixin, Base):
 
     # Content feature flags, derived from extracted assets/text.
     has_image: Mapped[bool] = mapped_column(Boolean, default=False, index=True)
-    has_table: Mapped[bool] = mapped_column(Boolean, default=False)
-    has_equation: Mapped[bool] = mapped_column(Boolean, default=False)
     has_source_text: Mapped[bool] = mapped_column(Boolean, default=False)
 
     status: Mapped[str] = mapped_column(String(20), default="pending", index=True)
