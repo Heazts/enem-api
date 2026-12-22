@@ -13,7 +13,9 @@ touches. This module therefore:
 * keeps the bounding box of every block so extracted content can be audited
   against the original page;
 * extracts embedded images, discarding template furniture by detecting bitmaps
-  that repeat across many pages rather than by guessing at sizes;
+  that repeat across many pages rather than by guessing at sizes, and serving
+  each figure the way the page shows it: its colours, its orientation and only
+  the part a clipping path lets through;
 * reports which pages carry no text layer, so OCR is applied only where it is
   actually needed instead of over the whole document;
 * repairs passages whose font has no usable character map by reading the glyph
@@ -25,17 +27,20 @@ touches. This module therefore:
 from __future__ import annotations
 
 import hashlib
+import io
 import logging
 import re
-from collections import Counter
+from collections import Counter, defaultdict
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import pymupdf
+from PIL import Image
 
 from importer import text_quality
 from importer.glyph_recovery import GlyphRecovery, RecoveredText, origin_key
+from importer.parsers.image_placement import PlacedImage, placed_images
 
 logger = logging.getLogger(__name__)
 
@@ -76,6 +81,17 @@ BROWSER_SAFE_EXTENSIONS = {"png", "jpeg", "jpg", "gif", "webp", "bmp"}
 # written, so the colorspace has to be identified by name.
 PNG_SAFE_COLORSPACES = {"DeviceGray", "DeviceRGB"}
 
+INK_TO_LIGHT = bytes(range(255, -1, -1))
+
+# Colour spaces in which the numbers of an image mean what they mean outside the
+# PDF. In a Separation they are amounts of ink, so a JPEG taken out of the file
+# shows up as a negative of what is printed.
+PLAIN_COLORSPACES = {"", "DeviceGray", "DeviceRGB", "CalGray", "CalRGB", "ICCBased"}
+
+# An image the page shows less of than this is served cut to the part it shows. A
+# frame that trims the border of a picture is not worth a re-render.
+WHOLE_IMAGE_FRACTION = 0.9
+
 
 @dataclass(slots=True)
 class TextBlock:
@@ -108,14 +124,29 @@ class ExtractedImage:
     height: int
     ext: str
     data: bytes
+    # Of the stream the PDF embeds, whatever is made of it below.
     sha256: str
     # Why the raw stream was re-rendered, if it was. Empty when the embedded
     # bytes are served as-is.
     rendered_reason: str | None = None
+    # False when a clipping path leaves nothing of it on the page.
+    shown: bool = True
 
     @property
     def bbox(self) -> tuple[float, float, float, float]:
         return (self.x0, self.y0, self.x1 - self.x0, self.y1 - self.y0)
+
+    @property
+    def identity(self) -> tuple[str, str | None]:
+        """Tells the pictures of a question apart: two can be cut from one scan."""
+        return (self.sha256, self.rendered_reason)
+
+    @property
+    def name(self) -> str:
+        """File name, without the extension: one for each way of rendering a stream."""
+        if self.rendered_reason is None:
+            return self.sha256[:12]
+        return f"{self.sha256[:12]}-{hashlib.sha256(self.rendered_reason.encode()).hexdigest()[:8]}"
 
 
 @dataclass(slots=True)
@@ -405,73 +436,108 @@ class PdfDocumentParser:
     def _page_images(
         self, doc: pymupdf.Document, page: pymupdf.Page, number: int, mid_x: float
     ) -> list[ExtractedImage]:
-        out: list[ExtractedImage] = []
+        """The content images of a page, once for each time the page draws them."""
+        by_size: defaultdict[tuple[int, int], dict[str, tuple[tuple, dict]]] = defaultdict(dict)
         for info in page.get_images(full=True):
-            xref, smask_xref = info[0], info[1]
             try:
-                bbox = page.get_image_bbox(info)
-            except Exception:  # pragma: no cover - malformed placement
-                continue
-            if bbox.is_empty or bbox.is_infinite:
-                continue
-            try:
-                raw = doc.extract_image(xref)
+                raw = doc.extract_image(info[0])
             except Exception:  # pragma: no cover - broken xref
                 continue
-
-            width, height = raw.get("width", 0), raw.get("height", 0)
-            if width * height < self.min_image_pixels:
+            size = (raw.get("width", 0), raw.get("height", 0))
+            if not self._is_content(*size):
                 continue
-            longest, shortest = max(width, height), max(1, min(width, height))
-            if longest / shortest > self.max_aspect_ratio:
-                continue  # rules, sidebars and decorative strips
-
             # The raw stream is what the PDF stores, not what it displays. Hash
             # it before any re-render so the identity of an image stays stable
             # across runs and across the template-detection pass below.
-            raw_data = raw["image"]
-            digest = hashlib.sha256(raw_data).hexdigest()
+            by_size[size].setdefault(hashlib.sha256(raw["image"]).hexdigest(), (info, raw))
+        if not by_size:
+            return []
 
-            data, ext, reason = self._displayable(doc, xref, smask_xref, raw)
-            out.append(
-                ExtractedImage(
-                    page=number,
-                    xref=xref,
-                    column=0 if bbox.x0 < mid_x else 1,
-                    x0=bbox.x0,
-                    y0=bbox.y0,
-                    x1=bbox.x1,
-                    y1=bbox.y1,
-                    width=width,
-                    height=height,
-                    ext=ext,
-                    data=data,
-                    sha256=digest,
-                    rendered_reason=reason,
-                )
-            )
-        return out
+        # The engine names no image. The size tells which one it draws, except
+        # for pictures of the same size, which only their pixels tell apart.
+        boxes = {
+            digest: page.get_image_rects(info[0]) or [page.get_image_bbox(info)]
+            for alike in by_size.values()
+            if len(alike) > 1
+            for digest, (info, _) in alike.items()
+        }
+        out: dict[tuple, ExtractedImage] = {}
+        for place in placed_images(page):
+            for digest, (info, raw) in by_size.get(place.size, {}).items():
+                # 2005 draws some figures twice in the same place.
+                key = (digest, *(round(value) for value in place.visible))
+                if key in out or (digest in boxes and not any(place.fills(box) for box in boxes[digest])):
+                    continue
+                out[key] = self._drawn_image(doc, place, info, raw, digest, number, mid_x)
+                break
+        return list(out.values())
 
-    def _displayable(
-        self, doc: pymupdf.Document, xref: int, smask_xref: int, raw: dict
-    ) -> tuple[bytes, str, str | None]:
+    def _drawn_image(
+        self,
+        doc: pymupdf.Document,
+        place: PlacedImage,
+        info: tuple,
+        raw: dict,
+        digest: str,
+        number: int,
+        mid_x: float,
+    ) -> ExtractedImage:
+        """One drawing of an image: what the page shows of it, for a browser to show."""
+        part = place.visible_pixels if place.visible_fraction < WHOLE_IMAGE_FRACTION else None
+        shown = part is None or self._is_content(part.width, part.height)
+        width, height = place.size
+        data, ext, reason = raw["image"], raw.get("ext", "png"), None
+        if shown:
+            data, ext, reason = self._displayable(doc, info, raw)
+            if part is not None or place.turns:
+                data, width, height, note = _as_drawn(data, part, place.turns)
+                ext, reason = "png", f"{reason},{note}" if reason else note
+        return ExtractedImage(
+            page=number,
+            xref=info[0],
+            column=0 if place.visible.x0 < mid_x else 1,
+            x0=place.visible.x0,
+            y0=place.visible.y0,
+            x1=place.visible.x1,
+            y1=place.visible.y1,
+            width=width,
+            height=height,
+            ext=ext,
+            data=data,
+            sha256=digest,
+            rendered_reason=reason,
+            shown=shown,
+        )
+
+    def _is_content(self, width: int, height: int) -> bool:
+        return width * height >= self.min_image_pixels and not self._is_strip(width, height)
+
+    def _is_strip(self, width: int, height: int) -> bool:
+        """Rules, sidebars and decorative strips."""
+        return max(width, height) / max(1, min(width, height)) > self.max_aspect_ratio
+
+    def _displayable(self, doc: pymupdf.Document, info: tuple, raw: dict) -> tuple[bytes, str, str | None]:
         """Return bytes a browser can actually show, re-rendering when needed.
 
         Serving the embedded stream verbatim is wrong whenever the PDF asks for
-        it to be *interpreted*: a CMYK JPEG comes out with swapped colours, a
-        ``/Decode [1 0]`` array means the image is stored inverted, an SMask
-        carries the transparency separately, and JPEG 2000 does not render at
-        all outside Safari. In each of those cases the faithful result is what
-        the page displays, so the image is rendered through MuPDF and stored as
-        PNG. Images with none of those traits keep their original bytes, which
-        is both smaller and byte-exact.
+        it to be *interpreted*: a CMYK JPEG comes out with swapped colours, one
+        in a Separation comes out as a negative, and so does a stencil, which
+        only tells where the page gets ink. A ``/Decode [1 0]`` array means the
+        image is stored inverted, an SMask carries the transparency separately,
+        and JPEG 2000 does not render at all outside Safari. In each of those
+        cases the faithful result is what the page displays, so the image is
+        rendered through MuPDF and stored as PNG. Images with none of those
+        traits keep their original bytes, which is both smaller and byte-exact.
         """
+        xref, smask_xref, colorspace = info[0], info[1], info[5]
         ext = raw.get("ext", "png")
         reasons = []
         if ext.lower() not in BROWSER_SAFE_EXTENSIONS:
             reasons.append(f"format:{ext}")
         if raw.get("colorspace") not in (1, 3):
             reasons.append(f"colorspace:{raw.get('colorspace')}")
+        if doc.xref_get_key(xref, "ImageMask")[1] == "true":
+            reasons.append("stencil")
         if smask_xref:
             reasons.append("smask")
         try:
@@ -480,13 +546,19 @@ class PdfDocumentParser:
                 reasons.append("decode-array")
         except Exception:  # pragma: no cover - key lookup is best effort
             pass
+        if not reasons and ext != "png" and colorspace not in PLAIN_COLORSPACES:
+            # A stream that is no image file by itself was made into a PNG by the
+            # engine, which reads the colour space; a JPEG is copied as it is.
+            reasons.append(f"colorspace:{colorspace}")
 
         if not reasons:
             return raw["image"], ext, None
 
         try:
             pix = pymupdf.Pixmap(doc, xref)
-            if pix.colorspace is None or pix.colorspace.name not in PNG_SAFE_COLORSPACES:
+            if pix.colorspace is None:  # how much ink each point of a stencil gets
+                pix = pymupdf.Pixmap(pymupdf.csGRAY, pix.width, pix.height, pix.samples.translate(INK_TO_LIGHT), False)
+            elif pix.colorspace.name not in PNG_SAFE_COLORSPACES:
                 pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
             if smask_xref:
                 try:
@@ -505,7 +577,8 @@ class PdfDocumentParser:
             return raw["image"], ext, None
 
     def _drop_repeating(self, images: list[ExtractedImage], page_count: int) -> list[ExtractedImage]:
-        """Remove logos/templates: identical bitmaps present on many pages."""
+        """Remove logos/templates, identical bitmaps present on many pages, and
+        whatever no page shows."""
         if not images or page_count == 0:
             return images
         pages_per_hash: dict[str, set[int]] = {}
@@ -516,7 +589,30 @@ class PdfDocumentParser:
         furniture = {h for h, pages in pages_per_hash.items() if len(pages) >= threshold}
         if furniture:
             logger.info("discarding %s repeating template image(s)", len(furniture))
-        return [img for img in images if img.sha256 not in furniture]
+        return [img for img in images if img.shown and img.sha256 not in furniture]
+
+
+TURN_NAMES = {
+    Image.Transpose.TRANSPOSE: "sideways",
+    Image.Transpose.FLIP_LEFT_RIGHT: "mirrored",
+    Image.Transpose.FLIP_TOP_BOTTOM: "flipped",
+}
+
+
+def _as_drawn(data: bytes, part: pymupdf.IRect | None, turns: list[Image.Transpose]) -> tuple[bytes, int, int, str]:
+    """An image as the page draws it: PNG, its width and height, and a note of what was done."""
+    notes = []
+    image = Image.open(io.BytesIO(data))
+    if part is not None:
+        image = image.crop(tuple(part))
+        notes.append(f"clip:{part.width}x{part.height}+{part.x0}+{part.y0}")
+    for turn in turns:
+        image = image.transpose(turn)
+    if turns:
+        notes.append("drawn:" + "-".join(TURN_NAMES[turn] for turn in turns))
+    out = io.BytesIO()
+    image.save(out, format="PNG")
+    return out.getvalue(), image.width, image.height, ",".join(notes)
 
 
 def page_text(parsed: ParsedPdf, page: int) -> str:

@@ -37,7 +37,7 @@ from importer.deduplication.deduplicator import DedupCandidate, QuestionDeduplic
 from importer.extractors.question_extractor import ExtractedQuestion, QuestionExtractor
 from importer.http_client import OfficialHttpClient
 from importer.parsers.answer_key import AnswerKeyDocument, AnswerKeyParser
-from importer.parsers.pdf_document import PdfDocumentParser
+from importer.parsers.pdf_document import ExtractedImage, PdfDocumentParser
 from importer.validators.question_validator import QuestionCandidate, QuestionValidator
 
 logger = logging.getLogger(__name__)
@@ -450,19 +450,23 @@ class ImportPipeline:
     ) -> None:
         # Drop assets a previous run attached that the current extraction no
         # longer produces, so a parser fix actually repairs stored data instead
-        # of leaving the old association behind.
-        current_hashes = {image.sha256 for image in extracted.images}
-        for stale in [a for a in question.assets if a.hash not in current_hashes]:
+        # of leaving the old association behind. The same stream rendered some
+        # other way - cut to what the page shows of it, say - is another picture.
+        current: dict[tuple, ExtractedImage] = {}
+        for image in extracted.images:
+            current.setdefault(image.identity, image)
+        for stale in [a for a in question.assets if (a.hash, a.render_note) not in current]:
             self.session.delete(stale)
         self.session.flush()
 
-        existing_hashes = {a.hash for a in question.assets if a.hash in current_hashes}
-        for position, image in enumerate(extracted.images):
-            if image.sha256 in existing_hashes:
+        existing = {(a.hash, a.render_note): a for a in question.assets}
+        for position, (identity, image) in enumerate(current.items()):
+            if identity in existing:
+                existing[identity].position = position
                 continue
             key = (
                 f"questions/{target.year}/{target.stable_key.lower()}/"
-                f"q{extracted.number:03d}-{extracted.language}-{image.sha256[:12]}.{image.ext}"
+                f"q{extracted.number:03d}-{extracted.language}-{image.name}.{image.ext}"
             )
             stored = self.storage.put(key, image.data, content_type=f"image/{image.ext}")
             self.session.add(
@@ -491,7 +495,6 @@ class ImportPipeline:
                     render_note=image.rendered_reason,
                 )
             )
-            existing_hashes.add(image.sha256)
             stats.assets_stored += 1
 
         self.session.flush()
@@ -500,7 +503,7 @@ class ImportPipeline:
     def _link_figure_alternatives(self, *, question: Question, extracted: ExtractedQuestion) -> None:
         """Point each figure-based alternative at its stored image."""
         wanted = {
-            alternative.letter: alternative.image.sha256
+            alternative.letter: alternative.image.identity
             for alternative in extracted.alternatives
             if alternative.image is not None
         }
@@ -509,15 +512,14 @@ class ImportPipeline:
 
         # Query rather than reading question.assets: rows added in this flush
         # are not guaranteed to be present in the cached relationship yet.
-        assets_by_hash = {
-            asset.hash: asset
+        assets = {
+            (asset.hash, asset.render_note): asset
             for asset in self.session.scalars(select(QuestionAsset).where(QuestionAsset.question_id == question.id))
         }
         for row in self.session.scalars(
             select(QuestionAlternative).where(QuestionAlternative.question_id == question.id)
         ):
-            digest = wanted.get(row.letter)
-            asset = assets_by_hash.get(digest) if digest else None
+            asset = assets.get(wanted.get(row.letter))
             if asset is not None:
                 row.asset_id = asset.id
 

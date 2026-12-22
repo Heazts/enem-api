@@ -945,6 +945,8 @@ class QuestionExtractor:
                 continue
             target.images.append(image)
 
+        for question in questions:
+            question.images = _in_reading_order(question.images)
         self._pair_figure_alternatives(questions)
 
     @staticmethod
@@ -980,6 +982,19 @@ class QuestionExtractor:
                 if best is not None and best_distance <= 80:
                     alternative.image = best
                     claimed.add(id(best))
+
+
+def _in_reading_order(images: list[ExtractedImage]) -> list[ExtractedImage]:
+    """Down each column, and from left to right among figures printed side by side."""
+    rows: list[list[ExtractedImage]] = []
+    for image in sorted(images, key=lambda i: (i.page, i.column, i.y0)):
+        first = rows[-1][0] if rows else None
+        same_column = first is not None and (first.page, first.column) == (image.page, image.column)
+        if same_column and image.y0 < (first.y0 + first.y1) / 2:
+            rows[-1].append(image)
+        else:
+            rows.append([image])
+    return [image for row in rows for image in sorted(row, key=lambda i: i.x0)]
 
 
 def extraction_report(questions: list[ExtractedQuestion]) -> dict:
