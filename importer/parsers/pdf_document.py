@@ -609,7 +609,7 @@ def _is_single_column(blocks: list, mid_x: float) -> bool:
         long += len(lines)
         if x0 < mid_x - ACROSS_THE_MIDDLE and x1 > mid_x + ACROSS_THE_MIDDLE:
             across += len(lines)
-    return long > 3 and across > 0.6 * long
+    return across >= 3 and across > 0.6 * long
 
 
 def _cut_from_page(page: pymupdf.Page, place: PlacedImage) -> tuple[bytes, int, int]:
