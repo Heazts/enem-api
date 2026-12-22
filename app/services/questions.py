@@ -294,7 +294,8 @@ def random_questions(
     sample is drawn in the application, so cost scales with the filter size
     rather than with the table.
     """
-    ids = list(session.scalars(apply_filters(select(Question.id), filters)))
+    # Without an order the database may answer in another one, and the seed would not repeat.
+    ids = list(session.scalars(apply_filters(select(Question.id), filters).order_by(Question.id)))
     if not ids:
         return []
     rng = random.Random(seed)

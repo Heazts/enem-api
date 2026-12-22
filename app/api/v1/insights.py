@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.deps import ApiError, PageParams, answer_access, not_found, paginate, pagination_params
 from app.database.session import get_db
-from app.models.entities import AnswerKey, Question, QuestionOccurrence, SourceDocument
+from app.models.entities import AnswerKey, Area, Question, QuestionOccurrence, SourceDocument
 from app.schemas.v1 import (
     DatasetOut,
     Envelope,
@@ -25,6 +25,7 @@ from app.schemas.v1 import (
 )
 from app.services.questions import (
     QuestionFilters,
+    apply_filters,
     build_query,
     count_questions,
     current_ids,
@@ -111,6 +112,26 @@ def search(
     return envelope
 
 
+def _spread_over_areas(
+    db: Session, filters: QuestionFilters, areas: list[str], limit: int, seed: int
+) -> list[Question]:
+    """Draw an equal share from each area; one that runs short leaves its places to the others."""
+    pools: dict[str, list[str]] = {area: [] for area in areas}
+    matching = apply_filters(select(Area.slug, Question.id).join(Area, Area.id == Question.area_id), filters)
+    for area, question_id in db.execute(matching.where(Area.slug.in_(areas)).order_by(Question.id)):
+        pools[area].append(question_id)
+
+    shares = dict.fromkeys(areas, 0)
+    for _ in range(min(limit, sum(map(len, pools.values())))):
+        smallest = min((area for area in areas if shares[area] < len(pools[area])), key=shares.get)
+        shares[smallest] += 1
+
+    rng = random.Random(seed)
+    chosen = [question_id for area in areas for question_id in rng.sample(pools[area], shares[area])]
+    by_id = {question.id: question for question in load_full(db, select(Question).where(Question.id.in_(chosen)))}
+    return [by_id[question_id] for question_id in chosen]
+
+
 @router.post("/simulations", response_model=Envelope[SimulationOut])
 def create_simulation(
     payload: SimulationRequest,
@@ -119,40 +140,23 @@ def create_simulation(
 ):
     """Build a randomised question set from the real catalogue."""
     seed = payload.seed if payload.seed is not None else random.randrange(1, 2**31)
-    collected: list[Question] = []
-    excluded = list(current_ids(db, payload.exclude_ids or []).values())
-    seen: set[str] = set(excluded)
+    filters = QuestionFilters(
+        years=payload.years,
+        languages=payload.languages,
+        disciplines=payload.disciplines,
+        exclude_ids=list(current_ids(db, payload.exclude_ids or []).values()),
+    )
+    if payload.areas:
+        collected = _spread_over_areas(db, filters, payload.areas, payload.questions, seed)
+    else:
+        collected = random_questions(db, filters, payload.questions, seed=seed)
 
-    areas = payload.areas or [None]
-    per_area = max(1, payload.questions // len(areas))
-    sample_limit = per_area if len(areas) == 1 else per_area * 2
-
-    for area in areas:
-        filters = QuestionFilters(
-            area=area,
-            years=payload.years,
-            languages=payload.languages,
-            disciplines=payload.disciplines,
-            exclude_ids=excluded,
-        )
-        for question in random_questions(db, filters, sample_limit, seed=seed):
-            if question.id in seen:
-                continue
-            seen.add(question.id)
-            collected.append(question)
-            if len(collected) >= payload.questions:
-                break
-        if len(collected) >= payload.questions:
-            break
-
-    collected = collected[: payload.questions]
-    answers = include_answer and payload.include_answers
     return Envelope(
         data=SimulationOut(
             requested=payload.questions,
             returned=len(collected),
             seed=seed,
-            questions=serialize_questions(db, collected, include_answer=answers),
+            questions=serialize_questions(db, collected, include_answer=include_answer),
         )
     )
 
