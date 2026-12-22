@@ -127,7 +127,8 @@ class QuestionValidator:
                 )
 
         with_text = [bool((text or "").strip()) for text in candidate.alternative_texts]
-        if any(with_text) and not all(with_text):
+        figures = [image and not text for text, image in zip(with_text, candidate.alternative_has_image, strict=False)]
+        if any(with_text) and any(figures):
             # The booklets print five texts or five figures. A mix is a caption or
             # a line of the statement read as an alternative.
             add(ValidationIssue("MIXED_ALTERNATIVES", "Some alternatives are texts and others are figures"))
