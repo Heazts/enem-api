@@ -672,8 +672,8 @@ def _booklet(stable_key: str, prova: str, *, day: int = 1) -> dict:
         "stable_key": stable_key,
         "day": day,
         "files": [
-            {"kind": "prova", "url": f"https://example.invalid/{prova}"},
-            {"kind": "gabarito", "url": "https://example.invalid/gab.pdf"},
+            {"kind": "prova", "url": f"https://download.inep.gov.br/{prova}"},
+            {"kind": "gabarito", "url": "https://download.inep.gov.br/gab.pdf"},
         ],
     }
 
@@ -736,12 +736,33 @@ def test_malformed_catalogue_url_is_repaired():
         }
     )
 
-    assert targets[0].prova_url == "http://download.inep.gov.br/prova.pdf"
+    assert targets[0].prova_url == "https://download.inep.gov.br/prova.pdf"
 
 
 def test_a_correct_url_is_left_alone():
     targets = targets_from_year_payload(_year_payload([_booklet("ENEM-2017-REGULAR-D1-CD1", "cad1.pdf")]))
-    assert targets[0].prova_url == "https://example.invalid/cad1.pdf"
+    assert targets[0].prova_url == "https://download.inep.gov.br/cad1.pdf"
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://mirror.example/x.pdf",
+        "https://download.inep.gov.br.mirror.example/x.pdf",
+        "https://download.inep.gov.br@mirror.example/x.pdf",
+        # urllib reads the official host in this one; requests would go to the other.
+        "https://mirror.example\\@download.inep.gov.br/x.pdf",
+        "http://download.inep.gov.br:8080/x.pdf",
+    ],
+)
+def test_a_link_outside_the_official_site_is_refused(url):
+    """What a changed catalogue points to would be stored as an official document."""
+    for file in (0, 1):  # the exam, then its answer key
+        booklet = _booklet("ENEM-2017-REGULAR-D1-CD1", "cad1.pdf")
+        booklet["files"][file]["url"] = url
+
+        with pytest.raises(ValueError, match="official INEP host"):
+            targets_from_year_payload(_year_payload([booklet]))
 
 
 def test_area_is_read_from_the_question_marker_in_digital_booklets():

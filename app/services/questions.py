@@ -364,6 +364,13 @@ def load_full(session: Session, stmt: Select) -> list[Question]:
     return list(session.scalars(stmt).unique())
 
 
+def load_in_order(session: Session, question_ids: list[str]) -> list[Question]:
+    if not question_ids:
+        return []
+    found = {q.id: q for q in load_full(session, select(Question).where(Question.id.in_(question_ids)))}
+    return [found[question_id] for question_id in question_ids if question_id in found]
+
+
 def questions_page(
     session: Session, filters: QuestionFilters, *, offset: int, limit: int, sort: str = "year", order: str = "desc"
 ) -> tuple[list[Question], int]:
@@ -373,9 +380,7 @@ def questions_page(
     reads every statement and a second query for the total would do it again.
     """
     ids = list(session.scalars(build_query(filters, sort=sort, order=order).with_only_columns(Question.id)))
-    wanted = ids[offset : offset + limit]
-    found = {q.id: q for q in load_full(session, select(Question).where(Question.id.in_(wanted)))} if wanted else {}
-    return [found[question_id] for question_id in wanted if question_id in found], len(ids)
+    return load_in_order(session, ids[offset : offset + limit]), len(ids)
 
 
 def random_questions(

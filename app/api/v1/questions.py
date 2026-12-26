@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+from collections import Counter
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
@@ -11,6 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.api.v1.deps import (
     ApiError,
+    CountedRoute,
     PageParams,
     answer_access,
     current_api_key,
@@ -44,6 +46,7 @@ from app.schemas.v1 import (
 )
 from app.services.questions import (
     QuestionFilters,
+    apply_filters,
     count_questions,
     current_id,
     load_full,
@@ -55,7 +58,7 @@ from app.services.questions import (
     shown_occurrence,
 )
 
-router = APIRouter(prefix="/questions", tags=["questions"])
+router = APIRouter(prefix="/questions", tags=["questions"], route_class=CountedRoute)
 
 
 def filter_params(
@@ -135,26 +138,35 @@ def count(filters: QuestionFilters = Depends(filter_params), db: Session = Depen
 @router.get("/facets", response_model=Envelope[FacetsOut])
 def facets(filters: QuestionFilters = Depends(filter_params), db: Session = Depends(get_db)):
     """Counts per filter value, for building filter UIs without empty options."""
-    from app.services.questions import apply_filters
+    columns = (
+        Question.year,
+        Question.application,
+        Question.area_id,
+        Question.language,
+        Question.difficulty,
+        Question.status,
+    )
+    # A single query for all of them: a text search reads every statement, and
+    # one query per column would have an anonymous caller pay for six readings.
+    combinations = db.execute(
+        apply_filters(select(*columns, func.count(Question.id)).group_by(*columns), filters)
+    ).all()
+    totals = {column.key: Counter() for column in columns}
+    for *values, count in combinations:
+        for column, value in zip(columns, values, strict=True):
+            totals[column.key][value] += count
+
+    def counted(column) -> list[tuple]:
+        return sorted((value, total) for value, total in totals[column.key].items() if value is not None)
 
     def bucket(column, labels: dict | None = None) -> list[FacetBucket]:
-        stmt = apply_filters(select(column, func.count(Question.id)).group_by(column), filters)
-        rows = db.execute(stmt).all()
         return [
-            FacetBucket(
-                key=str(value),
-                label=(labels or {}).get(value),
-                count=int(total),
-            )
-            for value, total in rows
-            if value is not None
+            FacetBucket(key=str(value), label=(labels or {}).get(value), count=total)
+            for value, total in counted(column)
         ]
 
     area_names = dict(db.execute(select(Area.id, Area.name)).all())
     area_slugs = dict(db.execute(select(Area.id, Area.slug)).all())
-    area_rows = db.execute(
-        apply_filters(select(Question.area_id, func.count(Question.id)).group_by(Question.area_id), filters)
-    ).all()
 
     return Envelope(
         data=FacetsOut(
@@ -182,10 +194,9 @@ def facets(filters: QuestionFilters = Depends(filter_params), db: Session = Depe
                 FacetBucket(
                     key=area_slugs.get(area_id, "unknown"),
                     label=area_names.get(area_id),
-                    count=int(total),
+                    count=total,
                 )
-                for area_id, total in area_rows
-                if area_id is not None
+                for area_id, total in counted(Question.area_id)
             ],
             languages=bucket(Question.language),
             difficulty=bucket(Question.difficulty),

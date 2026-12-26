@@ -121,11 +121,14 @@ def build_trust_bundle(host: str, cache_path: Path) -> Path:
     Starts from certifi and appends any intermediate the server failed to send,
     fetched from the issuer URL named in the leaf certificate itself. It is only
     accepted when one of certifi's roots signed it.
+
+    A cached bundle is used while it starts with the roots certifi has today: a
+    newer certifi may have dropped one that is no longer to be trusted.
     """
-    if cache_path.exists() and cache_path.stat().st_size > 0:
+    bundle = Path(certifi.where()).read_text(encoding="utf-8")
+    if cache_path.exists() and cache_path.read_text(encoding="utf-8").startswith(bundle):
         return cache_path
 
-    bundle = Path(certifi.where()).read_text(encoding="utf-8")
     try:
         leaf = _leaf_certificate(host)
     except Exception as exc:  # pragma: no cover - network dependent

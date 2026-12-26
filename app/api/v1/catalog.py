@@ -7,6 +7,7 @@ from sqlalchemy import case, func, select
 from sqlalchemy.orm import Session
 
 from app.api.v1.deps import (
+    CountedRoute,
     PageParams,
     answer_access,
     not_found,
@@ -42,7 +43,7 @@ from app.services.questions import (
     serialize_questions,
 )
 
-router = APIRouter(tags=["catalog"])
+router = APIRouter(tags=["catalog"], route_class=CountedRoute)
 
 
 def _questions_for(db: Session, filters: QuestionFilters, page_params: PageParams, include_answer: bool):

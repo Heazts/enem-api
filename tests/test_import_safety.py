@@ -26,7 +26,13 @@ from app.models.entities import (
     QuestionVersion,
     SourceDocument,
 )
-from importer.http_client import DownloadError, FetchResult, OfficialHttpClient, _signed_by_known_root
+from importer.http_client import (
+    DownloadError,
+    FetchResult,
+    OfficialHttpClient,
+    _signed_by_known_root,
+    build_trust_bundle,
+)
 from importer.pipeline import BookletTarget, ImportPipeline
 
 LINES = ["LINGUAGENS, CÓDIGOS E SUAS TECNOLOGIAS"]
@@ -225,6 +231,31 @@ def test_a_page_is_not_saved_as_an_exam(tmp_path, monkeypatch):
     assert [path.name for path in destination.parent.iterdir()] == ["prova.pdf"]
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("stable_key", "../../../../../elsewhere"),
+        ("application", "../../../../elsewhere"),
+        ("application", "ABSOLUTE"),
+        ("year", "../../../elsewhere"),
+    ],
+)
+def test_a_catalogued_name_cannot_lead_out_of_the_download_folder(tmp_path, monkeypatch, field, value):
+    names = {"year": 2017, "application": "regular", "stable_key": "ENEM-2017-REGULAR-D1-CD1"}
+    names[field] = value.replace("ABSOLUTE", str(tmp_path / "elsewhere"))
+    target = BookletTarget(application_label=None, day=1, booklet_number=1, color=None, label=None, **names)
+    pipeline = ImportPipeline(
+        None,
+        storage=None,
+        http_client=_client(tmp_path, monkeypatch, b"%PDF-1.4 x"),
+        download_dir=tmp_path / "project" / "data" / "raw",
+    )
+
+    with pytest.raises(ValueError, match="outside"):
+        pipeline.read_document(url="https://download.inep.gov.br/p.pdf", local_path=None, kind="prova", target=target)
+    assert not list(tmp_path.rglob("*.pdf"))
+
+
 def _certificate(name: str, key, issuer: str, issuer_key, *, ca: bool) -> x509.Certificate:
     now = dt.datetime.now(dt.timezone.utc)
     return (
@@ -268,3 +299,21 @@ def test_a_stale_bundle_is_built_again(tmp_path, monkeypatch):
     with pytest.raises(DownloadError):
         client.fetch("https://download.inep.gov.br/p.pdf")
     assert built == ["download.inep.gov.br"] * 2
+
+
+def test_a_root_that_certifi_dropped_leaves_the_cached_bundle_too(tmp_path, monkeypatch):
+    stock, cached = tmp_path / "certifi.pem", tmp_path / "host.pem"
+    monkeypatch.setattr("importer.http_client.certifi.where", lambda: str(stock))
+
+    def offline(host):
+        raise OSError("no network in tests")
+
+    monkeypatch.setattr("importer.http_client._leaf_certificate", offline)
+
+    stock.write_text("root A\nroot B\n", encoding="utf-8")
+    cached.write_text("root A\nroot B\n\nintermediate\n", encoding="utf-8")
+    assert build_trust_bundle("host", cached) == cached
+
+    # certifi no longer trusts root B.
+    stock.write_text("root A\nroot C\n", encoding="utf-8")
+    assert build_trust_bundle("host", cached) == stock

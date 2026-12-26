@@ -94,17 +94,25 @@ Documentação interativa: <http://localhost:8000/docs> · contrato: `/openapi.j
 ### Explorador no navegador
 
 <http://localhost:8000/explorer> — página servida pela própria API (mesma origem, então
-não há CORS a configurar e as imagens das questões resolvem sozinhas). Serve para
-auditar visualmente o que foi importado:
+não há CORS a configurar e as imagens das questões resolvem sozinhas). Serve para estudar
+com as questões e para auditar visualmente o que foi importado. O visual segue o do caderno
+de prova, no tema claro ou escuro do sistema (o botão no topo troca).
 
-- filtra por ano, área, idioma, dia, número, presença de imagem e busca no enunciado;
-- mostra o enunciado, as figuras, as alternativas (inclusive as que são desenhos) e a
-  procedência completa — PDF oficial, página, SHA-256 e em quais cadernos a questão aparece;
-- `incluir não publicadas` traz as questões em `needs_review`, que é onde se enxergam
-  as falhas de extração;
+- **Questões** filtra por área, ano, aplicação, dia, idioma, prova, caderno, número e
+  presença de figura, e busca no texto. Acima da lista fica a chamada equivalente à API. Os
+  filtros de disciplina, tema, habilidade e dificuldade só aparecem quando a base tem essas
+  classificações;
+- o filete ao lado do número tem a cor do caderno, e a linha abaixo diz qual é o número da
+  questão em cada caderno;
+- **Fonte** mostra a procedência completa: PDF oficial, página, SHA-256 e em quais cadernos
+  a questão aparece;
+- **Incluir não publicadas**, em "Revisão dos dados", traz as questões em `needs_review`,
+  que é onde se enxergam as falhas de extração;
 - o gabarito **não** vem na listagem: só é buscado numa segunda requisição a
-  `?include_answer=true`, quando você clica em "ver gabarito";
-- a aba **Requisições** registra cada chamada com status e tempo, e mostra o JSON cru.
+  `?include_answer=true`, quando você clica em "Responder" ou "Ver gabarito";
+- **Simulado** sorteia até 90 questões, acompanha o que você marca num cartão-resposta e
+  corrige com os gabaritos oficiais;
+- **Requisições** registra cada chamada com status e tempo, e mostra o JSON cru.
 
 O código está em [`web/index.html`](web/index.html) — um arquivo, sem build nem dependências.
 
@@ -366,14 +374,21 @@ mesmo item aparece como nº 83 no caderno azul e nº 91 no amarelo sem ser dupli
 
 - **API keys apenas como hash.** SHA-256 com *pepper* de configuração; o texto puro é exibido uma
   única vez.
-- **Rate limiting** por chave ou IP, com limite por chave para planos distintos. Chaves erradas têm um
-  limite próprio por IP.
+- **Rate limiting** ligado por padrão, por chave ou IP (em IPv6, por rede /64), com limite por chave para
+  planos distintos. Chaves erradas têm um limite próprio por IP.
+- **Corpo de até 1 MB**, contado enquanto chega: um envio maior recebe 413 sem ocupar a memória.
 - **Endpoints administrativos exigem escopo `admin`** (`require_admin`).
 - **Validação de entrada** via Pydantic em todos os parâmetros; erros padronizados.
 - **SQL injection**: consultas exclusivamente por SQLAlchemy parametrizado.
+- **Navegador**: o explorador sai com uma `Content-Security-Policy` que só executa os scripts escritos no
+  próprio arquivo, então texto vindo dos dados não vira código. Nenhuma página abre dentro de outro site.
 - **TLS sempre verificado** na ingestão, com limite de tamanho de download e timeout. O certificado
   intermediário que o servidor do INEP deixa de enviar só é aceito se uma raiz conhecida o assinou.
-- **CORS configurável**; container roda como usuário não-root.
+- **Catálogo**: a ingestão só baixa de `https://download.inep.gov.br` e só grava dentro da pasta de
+  downloads. Um arquivo de `data/metadata` alterado para apontar a outro lugar é recusado.
+- **CORS configurável**; o contêiner roda como usuário não-root, que só escreve em `data/`.
+- **Dependências**: o mínimo de cada uma em `requirements.txt` é uma versão sem falha conhecida (a exceção,
+  o Pillow, está anotada lá), e o CI roda `pip-audit`.
 
 ---
 
@@ -381,7 +396,7 @@ mesmo item aparece como nº 83 no caderno azul e nº 91 no amarelo sem ser dupli
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q          # 383 testes
+pytest -q          # 419 testes
 ruff check app importer migrations scripts tests
 alembic upgrade head && alembic check
 ```

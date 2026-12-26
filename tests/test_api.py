@@ -2,8 +2,15 @@
 
 from __future__ import annotations
 
+import base64
+import csv
+import hashlib
+import io
 import json
+import re
 import uuid
+
+import pytest
 
 
 def admin_headers(session, scopes="admin"):
@@ -221,6 +228,57 @@ def test_export_only_includes_questions_from_redistributable_documents(client, s
 
     response = client.get("/api/v1/export/questions", params={"format": "json"}).json()
     assert len(response["data"]) == 4
+    assert response["meta"] == {"api_version": "v1"}
+
+
+@pytest.fixture
+def exportable(client, seeded, session, monkeypatch):
+    """The four questions may be exported, two at a time."""
+    from app.api.v1 import insights
+    from app.models.entities import SourceDocument
+
+    session.get(SourceDocument, seeded["document"].id).redistributable = True
+    session.commit()
+    monkeypatch.setattr(insights, "EXPORT_BATCH", 2)
+    return client
+
+
+def test_export_in_batches_misses_and_repeats_nothing(exportable, seeded):
+    expected = {question.id for question in seeded["questions"]}
+
+    def export(**params) -> str:
+        return exportable.get("/api/v1/export/questions", params=params).text
+
+    ids = {
+        "json": [row["id"] for row in json.loads(export(format="json"))["data"]],
+        "jsonl": [json.loads(line)["id"] for line in export(format="jsonl").splitlines()],
+        "csv": [row["id"] for row in csv.DictReader(io.StringIO(export(format="csv")))],
+    }
+    assert ids["json"] == ids["jsonl"] == ids["csv"]
+    assert len(ids["json"]) == 4 and set(ids["json"]) == expected
+    assert len(export(format="jsonl", limit=3).splitlines()) == 3
+
+
+def test_export_costs_as_many_requests_as_its_pages(exportable, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setattr(get_settings(), "rate_limit_enabled", True)
+    monkeypatch.setattr(get_settings(), "rate_limit_requests", 3)
+    monkeypatch.setattr(get_settings(), "rate_limit_window_seconds", 10**9)
+    # Two pages each: the second one takes the last request and one more.
+    codes = [exportable.get("/api/v1/export/questions").status_code for _ in range(3)]
+    assert codes == [200, 200, 429]
+
+
+def test_a_slow_reader_of_an_export_does_not_keep_a_connection(exportable, seeded):
+    from app.api.v1.insights import _export_rows
+    from app.database.session import SessionLocal, engine
+
+    idle = engine.pool.checkedout()
+    with SessionLocal() as db:
+        rows = _export_rows(db, [question.id for question in seeded["questions"]], False)
+        next(rows)
+        assert engine.pool.checkedout() == idle
 
 
 def test_question_error_report_can_be_submitted(client, seeded):
@@ -501,6 +559,49 @@ def test_explorer_is_served_from_the_api_itself(client):
     # Keep the API path relative to the configured same-origin base URL.
     assert 'const V1 = "/api/v1";' in response.text
     assert "location.origin" in response.text
+
+
+def test_explorer_runs_only_the_scripts_written_in_it(client):
+    """Text from a question must never become code, even if the page forgets to escape it."""
+    response = client.get("/explorer/")
+    policy = dict(part.split(" ", 1) for part in response.headers["Content-Security-Policy"].split("; "))
+    scripts = re.findall(r"<script>(.*?)</script>", response.text.replace("\r\n", "\n"), re.DOTALL)
+    digests = [base64.b64encode(hashlib.sha256(script.encode()).digest()).decode() for script in scripts]
+
+    assert len(scripts) == 2
+    assert policy["script-src"] == " ".join(f"'sha256-{digest}'" for digest in digests)
+    assert policy["default-src"] == "'none'"
+    # A cached page keeps its policy when the server answers that it has not changed.
+    cached = client.get("/explorer/", headers={"If-None-Match": response.headers["ETag"]})
+    assert cached.status_code == 304
+    assert cached.headers["Content-Security-Policy"] == response.headers["Content-Security-Policy"]
+
+
+def test_the_page_policy_follows_the_file(tmp_path):
+    from app.security.web import _page_policy
+
+    page = tmp_path / "index.html"
+    policies = []
+    for step, content in enumerate(
+        (b"<script>\na()\n</script>", b"<script>\r\na()\r\n</script>", b"<script>b()</script>")
+    ):
+        page.write_bytes(content)
+        policies.append(_page_policy(page, step))
+    # A browser reads both line endings as the same script.
+    assert policies[0] == policies[1] != policies[2]
+    page.write_bytes(b"<p>no script</p>")
+    assert "script-src 'none'" in _page_policy(page, 3)
+
+
+def test_explorer_filters_are_parameters_the_api_knows(client):
+    """The page sends each field under its own name, and the API ignores a name it does not know."""
+    page = client.get("/explorer/").text
+    filters = page[page.index('id="view-questoes"') : page.index('id="view-simulado"')]
+    names = set(re.findall(r'\bname="(\w+)"', filters))
+    parameters = client.get("/openapi.json").json()["paths"]["/api/v1/questions"]["get"]["parameters"]
+
+    assert {"search", "area", "year", "booklet"} <= names
+    assert names <= {parameter["name"] for parameter in parameters}
 
 
 def test_cancelled_question_never_returns_a_correct_answer(client, seeded, clean_db):

@@ -25,7 +25,7 @@ class Settings(BaseSettings):
     api_host: str = "0.0.0.0"
     api_port: int = Field(default=8000, ge=1, le=65535)
     cors_origins: CSVList = ["http://localhost:3000", "http://localhost:5173"]
-    rate_limit_enabled: bool = False
+    rate_limit_enabled: bool = True
     rate_limit_requests: int = Field(default=120, ge=1)
     rate_limit_window_seconds: int = Field(default=60, ge=1)
     api_key_enabled: bool = False

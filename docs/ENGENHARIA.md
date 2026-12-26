@@ -377,6 +377,18 @@ redescoberta não sobrescreve, e cada entrada:
 O documento importado guarda essa errata em `source_documents.erratum`, e a resposta com gabarito
 informa `answer_source_erratum` (link publicado, link usado e motivo).
 
+### Um catálogo alterado não leva a outro lugar
+
+O que está em `data/metadata` decide de onde a importação baixa e em que pasta grava, e uma mudança
+nesses arquivos pode chegar por um pull request. Duas regras valem para qualquer conteúdo deles:
+
+- O link de prova ou de gabarito que a importação usaria precisa começar com
+  `https://download.inep.gov.br/`; se não começar, o ano inteiro é recusado. A comparação é com o começo
+  do endereço, não com o host que um leitor de URL encontra nele: em
+  `https://outro\@download.inep.gov.br/`, o `urllib` lê o host oficial e o `requests` iria ao outro.
+- Um ano, uma aplicação ou um caderno cujo nome leve para fora de `data/raw` (com `..` ou um caminho
+  absoluto) é recusado antes do download.
+
 ### Cadernos que saíram do catálogo
 
 Quando o catálogo muda (uma versão antiga nomeava a segunda aplicação de 2016 de outro jeito), os
@@ -435,7 +447,9 @@ A saída fácil seria `verify=False`. Em vez disso, o cliente lê a extensão AI
 certificado, busca o intermediário publicado e monta a cadeia — **mantendo a verificação TLS
 ligada**. O endereço não prova nada, porque o certificado que o informa foi lido sem verificação: o
 intermediário só é aceito se for de uma autoridade certificadora e assinado por uma raiz do `certifi`. Se
-a verificação falha, a cadeia guardada é descartada e montada de novo. O host também derruba conexões de forma intermitente, então há retry com backoff.
+a verificação falha, a cadeia guardada é descartada e montada de novo. O mesmo acontece quando o `certifi`
+muda, porque a versão nova pode ter retirado uma raiz em que não se confia mais. O host também derruba
+conexões de forma intermitente, então há retry com backoff.
 
 ## Identidade da questão
 

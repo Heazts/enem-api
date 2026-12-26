@@ -30,6 +30,7 @@ devolve 503. Erros usam `error.code`, `error.message` e `error.details`:
 | 403 | `FORBIDDEN` | Rota administrativa com chave sem o escopo (a permissão) `admin` |
 | 404 | `QUESTION_NOT_FOUND`, `EXAM_NOT_FOUND`... | Não existe item com o id ou o nome enviado |
 | 409 | `QUESTION_CANCELLED`, `ANSWER_KEY_UNAVAILABLE` | Resposta a uma questão anulada ou sem gabarito oficial |
+| 413 | `BODY_TOO_LARGE` | Corpo da requisição acima de 1 MB |
 | 422 | `VALIDATION_ERROR` | Parâmetro ou corpo inválido, como `year` fora de 1998 a 2100 ou texto com o caractere NUL; `details` lista o campo (`field`) e o motivo (`message`) |
 | 429 | `RATE_LIMIT_EXCEEDED` | Limite de requisições atingido; o cabeçalho `Retry-After` diz em quantos segundos tentar de novo |
 | 500 | `INTERNAL_ERROR` | Falha do servidor; `details.request_id` identifica a requisição nos logs |
@@ -40,11 +41,13 @@ Um parâmetro com nome desconhecido é ignorado, sem erro. Um filtro com um valo
 Para um site chamar a API pelo navegador, o endereço dele precisa estar em `CORS_ORIGINS`, no arquivo
 `.env` de quem a opera. O padrão só tem `http://localhost:3000` e `http://localhost:5173`. O limite de
 requisições também fica no `.env`: `RATE_LIMIT_ENABLED` e `RATE_LIMIT_REQUESTS` (100 por minuto no
-`.env.example`). Ele vale por chave ou, sem chave, por IP. Chaves erradas são contadas à parte, por IP:
-esgotado o limite, toda requisição com chave vinda desse IP recebe 429.
+`.env.example`; sem `.env`, vem ligado com 120). Ele vale por chave ou, sem chave, por IP; em IPv6, por
+rede /64, que é o que uma única conexão recebe. Chaves erradas são contadas à parte, por IP: esgotado o
+limite, toda requisição com chave vinda desse IP recebe 429.
 
 Toda resposta traz o cabeçalho `X-Request-ID`. Se a requisição já tiver um, de até 100 caracteres
-imprimíveis, ele volta igual; senão, o servidor cria um.
+imprimíveis, ele volta igual; senão, o servidor cria um. A resposta a uma requisição com chave traz
+`Cache-Control: no-store`, para que um cache no caminho não a entregue a quem não tem chave.
 
 ## Questões e filtros
 
@@ -277,7 +280,8 @@ importador não marca nenhum, porque as provas citam obras de terceiros. A expor
 quem opera a API confira os direitos e marque os documentos no banco (`source_documents.redistributable`);
 não há rota nem comando para isso. `format` é `jsonl` (padrão, uma questão por linha), `json` ou `csv`,
 que traz só `id`, `year`, `number`, `language`, `statement`, `cancelled` e `status`. Aceita `year`,
-`area`, `include_answer` e `limit` de 1 a 10.000 (padrão 1.000).
+`area`, `include_answer` e `limit` de 1 a 10.000 (padrão 1.000). No limite de requisições, conta uma a
+cada 100 questões exportadas, como se fossem lidas página a página.
 
 ## Revisão administrativa
 

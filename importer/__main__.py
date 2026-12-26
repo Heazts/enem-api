@@ -83,8 +83,8 @@ def cmd_import(args: argparse.Namespace) -> int:
     for year in years:
         try:
             targets = load_year(year)
-        except FileNotFoundError as exc:
-            logger.error("%s", exc)
+        except (FileNotFoundError, ValueError) as exc:
+            logger.error("year %s: %s", year, exc)
             failures += 1
             continue
 

@@ -147,7 +147,7 @@ def _catalogue(tmp_path: Path, keys: list[str]) -> Path:
                     {
                         "stable_key": key,
                         "day": 1,
-                        "files": [{"kind": "prova", "url": f"https://example.invalid/{key}.pdf"}],
+                        "files": [{"kind": "prova", "url": f"https://download.inep.gov.br/{key}.pdf"}],
                     }
                     for key in keys
                 ],
@@ -365,7 +365,7 @@ def test_admin_gate_does_not_demand_an_area_before_2009(seeded, clean_db):
 
 # -- renamed booklets are moved, not deleted ---------------------------------------
 
-PROVA_2ND = "https://example.invalid/P2_01_AZUL_CH_CN_2016_REG.pdf"
+PROVA_2ND = "https://download.inep.gov.br/P2_01_AZUL_CH_CN_2016_REG.pdf"
 
 
 def _second_application_catalogue(tmp_path: Path) -> Path:
@@ -379,7 +379,7 @@ def _second_application_catalogue(tmp_path: Path) -> Path:
                     {
                         "stable_key": "ENEM-2016-REGULAR-D1-CD1-AZUL",
                         "day": 1,
-                        "files": [{"kind": "prova", "url": "https://example.invalid/2016_PV_D1_CD1.pdf"}],
+                        "files": [{"kind": "prova", "url": "https://download.inep.gov.br/2016_PV_D1_CD1.pdf"}],
                     }
                 ],
             },
