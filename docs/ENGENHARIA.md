@@ -435,7 +435,9 @@ A saída fácil seria `verify=False`. Em vez disso, o cliente lê a extensão AI
 certificado, busca o intermediário publicado e monta a cadeia — **mantendo a verificação TLS
 ligada**. O endereço não prova nada, porque o certificado que o informa foi lido sem verificação: o
 intermediário só é aceito se for de uma autoridade certificadora e assinado por uma raiz do `certifi`. Se
-a verificação falha, a cadeia guardada é descartada e montada de novo. O host também derruba conexões de forma intermitente, então há retry com backoff.
+a verificação falha, a cadeia guardada é descartada e montada de novo. O mesmo acontece quando o `certifi`
+muda, porque a versão nova pode ter retirado uma raiz em que não se confia mais. O host também derruba
+conexões de forma intermitente, então há retry com backoff.
 
 ## Identidade da questão
 

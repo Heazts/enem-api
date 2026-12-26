@@ -26,7 +26,13 @@ from app.models.entities import (
     QuestionVersion,
     SourceDocument,
 )
-from importer.http_client import DownloadError, FetchResult, OfficialHttpClient, _signed_by_known_root
+from importer.http_client import (
+    DownloadError,
+    FetchResult,
+    OfficialHttpClient,
+    _signed_by_known_root,
+    build_trust_bundle,
+)
 from importer.pipeline import BookletTarget, ImportPipeline
 
 LINES = ["LINGUAGENS, CÓDIGOS E SUAS TECNOLOGIAS"]
@@ -268,3 +274,21 @@ def test_a_stale_bundle_is_built_again(tmp_path, monkeypatch):
     with pytest.raises(DownloadError):
         client.fetch("https://download.inep.gov.br/p.pdf")
     assert built == ["download.inep.gov.br"] * 2
+
+
+def test_a_root_that_certifi_dropped_leaves_the_cached_bundle_too(tmp_path, monkeypatch):
+    stock, cached = tmp_path / "certifi.pem", tmp_path / "host.pem"
+    monkeypatch.setattr("importer.http_client.certifi.where", lambda: str(stock))
+
+    def offline(host):
+        raise OSError("no network in tests")
+
+    monkeypatch.setattr("importer.http_client._leaf_certificate", offline)
+
+    stock.write_text("root A\nroot B\n", encoding="utf-8")
+    cached.write_text("root A\nroot B\n\nintermediate\n", encoding="utf-8")
+    assert build_trust_bundle("host", cached) == cached
+
+    # certifi no longer trusts root B.
+    stock.write_text("root A\nroot C\n", encoding="utf-8")
+    assert build_trust_bundle("host", cached) == stock
