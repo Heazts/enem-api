@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import asyncio
+import json
 import logging
 import os
 import subprocess
 import sys
 import time
+import uuid
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -15,12 +18,15 @@ from fastapi.testclient import TestClient
 from sqlalchemy import create_engine, inspect, text
 from sqlalchemy.exc import OperationalError
 
-from app.config import get_settings
+from app.api.v1.deps import ApiError
+from app.config import Settings, get_settings
 from app.database.session import get_db
 from app.main import app
 from app.models.entities import ApiKey
+from app.schemas.v1 import QuestionReviewDecisionRequest, SimulationRequest
 from app.security import api_keys
 from app.security.api_keys import issue_api_key
+from app.security.web import MAX_BODY_BYTES, BodyLimit
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -194,6 +200,104 @@ def test_wrong_keys_run_out_even_before_a_right_one(limited, session):
     assert limited.get("/api/v1/areas", headers=right).status_code == 429
     # The address keeps its own quota for requests without a key.
     assert limited.get("/api/v1/areas").status_code == 200
+
+
+def test_the_limit_is_on_unless_turned_off(monkeypatch):
+    monkeypatch.delenv("RATE_LIMIT_ENABLED")
+    assert Settings(_env_file=None).rate_limit_enabled
+
+
+def test_a_whole_ipv6_network_shares_one_quota(limited):
+    def ask(address: str) -> int:
+        return TestClient(app, client=(address, 1)).get("/api/v1/areas").status_code
+
+    assert [ask(f"2001:db8:0:1::{host}") for host in ("1", "2", "ffff:3")] == [200, 200, 429]
+    assert ask("2001:db8:0:2::1") == 200
+    # The same caller, seen by a server that listens on both versions.
+    assert [ask(address) for address in ("192.0.2.1", "::ffff:192.0.2.1", "192.0.2.1")] == [200, 200, 429]
+    assert ask("192.0.2.2") == 200
+
+
+@pytest.mark.parametrize("body", [b"{", b"\xff", b" " * (MAX_BODY_BYTES + 1)])
+def test_a_body_that_cannot_be_read_counts_too(limited, body):
+    """FastAPI refuses it before the limiter runs."""
+    codes = [
+        limited.post("/api/v1/simulations", content=body, headers={"Content-Type": "application/json"}).status_code
+        for _ in range(3)
+    ]
+    assert codes[0] == codes[1] in (400, 413, 422)
+    assert codes[2] == 429
+
+
+def test_a_request_is_counted_once(limited):
+    invalid = {"questions": 0}
+    codes = [limited.post("/api/v1/simulations", json=invalid).status_code for _ in range(3)]
+    assert codes == [422, 422, 429]
+
+
+# -- size of a body -------------------------------------------------------
+
+
+@pytest.mark.parametrize("declared", [True, False])
+def test_a_body_above_the_limit_is_refused(client, declared):
+    body = b" " * (MAX_BODY_BYTES + 1)
+    response = client.post(
+        "/api/v1/simulations",
+        content=body if declared else iter([body[:1000], body[1000:]]),
+        headers={"Content-Type": "application/json"},
+    )
+    assert response.status_code == 413
+    assert response.json()["error"]["code"] == "BODY_TOO_LARGE"
+    assert response.headers["X-Request-ID"]
+
+
+def test_an_endless_body_is_dropped_at_the_limit():
+    taken = 0
+
+    async def endless():
+        nonlocal taken
+        taken += 1
+        return {"type": "http.request", "body": b" " * 65536, "more_body": True}
+
+    async def reads_it_all(scope, receive, send):
+        while True:
+            await receive()
+
+    with pytest.raises(ApiError):
+        asyncio.run(BodyLimit(reads_it_all)({}, endless, None))
+    assert taken == MAX_BODY_BYTES // 65536 + 1
+
+
+def test_the_largest_body_the_schemas_accept_fits():
+    """Written the long way: every letter as \\uXXXX and every item on its own line."""
+    review = {
+        "decision": "publish",
+        "note": "ã" * 2000,
+        "statement": "ã" * 20000,
+        "alternatives": [{"letter": letter, "text": "ã" * 10000} for letter in "ABCDE"],
+    }
+    simulation = {"exclude_ids": [str(uuid.uuid4()) for _ in range(5000)]}
+    for schema, body in ((QuestionReviewDecisionRequest, review), (SimulationRequest, simulation)):
+        schema.model_validate(body)
+        assert len(json.dumps(body, indent=4)) < MAX_BODY_BYTES
+
+
+# -- headers for browsers and caches --------------------------------------
+
+
+@pytest.mark.parametrize(
+    "path", ["/health", "/docs", "/explorer/", "/assets/none.png", "/api/v1/areas", "/api/v1/questions/none", "/%00"]
+)
+def test_every_answer_carries_the_security_headers(client, path):
+    headers = client.get(path).headers
+    assert headers["X-Content-Type-Options"] == "nosniff"
+    assert "frame-ancestors 'none'" in headers["Content-Security-Policy"]
+
+
+def test_an_answer_given_to_a_key_is_never_cached(client, session):
+    url = "/api/v1/questions?include_answer=true"
+    assert client.get(url, headers=_key(session)).headers["Cache-Control"] == "no-store"
+    assert "Cache-Control" not in client.get("/api/v1/questions").headers
 
 
 # -- use of a key ---------------------------------------------------------

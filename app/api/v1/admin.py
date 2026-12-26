@@ -11,7 +11,15 @@ from fastapi import APIRouter, Depends, Query
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, selectinload
 
-from app.api.v1.deps import ApiError, PageParams, not_found, paginate, pagination_params, require_admin
+from app.api.v1.deps import (
+    ApiError,
+    CountedRoute,
+    PageParams,
+    not_found,
+    paginate,
+    pagination_params,
+    require_admin,
+)
 from app.database.session import get_db
 from app.models.entities import (
     AnswerKey,
@@ -36,7 +44,7 @@ from app.services.questions import current_id, load_full, serialize_questions
 from importer.text_quality import is_undecodable
 from importer.validators.question_validator import FIRST_YEAR_WITH_AREAS
 
-router = APIRouter(prefix="/admin", tags=["admin"])
+router = APIRouter(prefix="/admin", tags=["admin"], route_class=CountedRoute)
 SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
 
 

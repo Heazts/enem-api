@@ -2,18 +2,31 @@
 
 from __future__ import annotations
 
+import csv
+import io
 import json
 import random
+from collections.abc import Iterator
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
 from fastapi.responses import StreamingResponse
 from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
-from app.api.v1.deps import ApiError, PageParams, answer_access, not_found, paginate, pagination_params
+from app.api.v1.deps import (
+    ApiError,
+    CountedRoute,
+    PageParams,
+    answer_access,
+    charge_extra,
+    current_api_key,
+    not_found,
+    paginate,
+    pagination_params,
+)
 from app.database.session import get_db
-from app.models.entities import AnswerKey, Area, Question, QuestionOccurrence, SourceDocument
+from app.models.entities import AnswerKey, ApiKey, Area, Question, QuestionOccurrence, SourceDocument
 from app.schemas.v1 import (
     DatasetOut,
     Envelope,
@@ -31,12 +44,13 @@ from app.services.questions import (
     build_query,
     current_ids,
     load_full,
+    load_in_order,
     questions_page,
     random_questions,
     serialize_questions,
 )
 
-router = APIRouter(tags=["insights"])
+router = APIRouter(tags=["insights"], route_class=CountedRoute)
 
 
 def _stats(db: Session) -> dict:
@@ -221,16 +235,36 @@ def grade_simulation(
     return Envelope(data=graded)
 
 
+EXPORT_BATCH = 100
+
+
+def _export_rows(db: Session, question_ids: list[str], include_answer: bool) -> Iterator[dict]:
+    """The exported questions, loaded a few at a time: 7 000 at once took 400 MB of memory."""
+    for start in range(0, len(question_ids), EXPORT_BATCH):
+        questions = load_in_order(db, question_ids[start : start + EXPORT_BATCH])
+        rows = [
+            item.model_dump(mode="json") for item in serialize_questions(db, questions, include_answer=include_answer)
+        ]
+        # Gives the connection back, so that a slow reader does not keep it from the others.
+        db.close()
+        yield from rows
+
+
 @router.get("/export/questions")
 def export_questions(
+    request: Request,
     format: str = Query("jsonl", pattern="^(json|jsonl|csv)$"),
     year: int | None = Query(None, ge=1998, le=2100),
     area: str | None = None,
     limit: int = Query(1000, ge=1, le=10000),
     include_answer: bool = Depends(answer_access),
+    api_key: ApiKey | None = Depends(current_api_key),
     db: Session = Depends(get_db),
 ):
-    """Stream an export of questions the licence allows redistributing."""
+    """Stream an export of questions the licence allows redistributing.
+
+    It counts in the rate limit as reading the same questions in pages of 100 would.
+    """
     filters = QuestionFilters(year=year, area=area)
     redistributable_questions = (
         select(QuestionOccurrence.question_id)
@@ -238,8 +272,10 @@ def export_questions(
         .where(SourceDocument.redistributable.is_(True))
     )
     stmt = build_query(filters).where(Question.id.in_(redistributable_questions)).limit(limit)
-    questions = load_full(db, stmt)
-    rows = [item.model_dump(mode="json") for item in serialize_questions(db, questions, include_answer=include_answer)]
+    question_ids = list(db.scalars(stmt.with_only_columns(Question.id)))
+    if len(question_ids) > EXPORT_BATCH:
+        charge_extra(request, api_key, (len(question_ids) - 1) // EXPORT_BATCH)
+    rows = _export_rows(db, question_ids, include_answer)
 
     if format == "jsonl":
 
@@ -250,8 +286,6 @@ def export_questions(
         return StreamingResponse(stream_jsonl(), media_type="application/x-ndjson")
 
     if format == "csv":
-        import csv
-        import io
 
         def stream_csv():
             buffer = io.StringIO()
@@ -267,4 +301,11 @@ def export_questions(
 
         return StreamingResponse(stream_csv(), media_type="text/csv")
 
-    return Envelope(data=rows)
+    def stream_json():
+        before, after = Envelope(data=[]).model_dump_json().split("[]", 1)
+        yield before + "["
+        for position, row in enumerate(rows):
+            yield ("," if position else "") + json.dumps(row, ensure_ascii=False, separators=(",", ":"))
+        yield "]" + after
+
+    return StreamingResponse(stream_json(), media_type="application/json")

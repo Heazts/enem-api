@@ -78,3 +78,18 @@ def test_single_question_serialisation_builds_its_own_context(seeded):
 
     assert payload.id == question.id
     assert payload.alternatives
+
+
+def test_facets_read_the_questions_once(client, query_counter):
+    """A text search reads every statement, so each query more is one reading more."""
+    statements = []
+
+    def listener(conn, cursor, statement, parameters, context, executemany):
+        statements.append(statement)
+
+    event.listen(engine, "before_cursor_execute", listener)
+    try:
+        assert client.get("/api/v1/questions/facets?search=statement").status_code == 200
+    finally:
+        event.remove(engine, "before_cursor_execute", listener)
+    assert sum("statement_plain_text" in statement for statement in statements) == 1

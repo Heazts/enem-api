@@ -23,6 +23,7 @@ from app.config import get_settings
 from app.database.session import get_db, init_db
 from app.models.entities import Question
 from app.schemas.v1 import ErrorResponse, HealthOut, ReadyOut
+from app.security.web import BodyLimit, Pages
 
 logger = logging.getLogger("enem_api")
 settings = get_settings()
@@ -68,9 +69,13 @@ def _error(status_code: int, code: str, message: str, details=None, headers=None
     )
 
 
+# Added first, and so inside request_context: its refusal gets the same headers as the rest.
+app.add_middleware(BodyLimit)
+
+
 @app.middleware("http")
 async def request_context(request: Request, call_next):
-    """Attach a request id and timing to every response, errors included."""
+    """Attach a request id, timing and the security headers to every response, errors included."""
     request_id = request.headers.get("X-Request-ID", "")
     if not request_id or len(request_id) > 100 or not request_id.isprintable():
         request_id = str(uuid.uuid4())
@@ -87,6 +92,11 @@ async def request_context(request: Request, call_next):
             response = _error(500, "INTERNAL_ERROR", "Unexpected error", {"request_id": request_id})
     response.headers["X-Request-ID"] = request_id
     response.headers["X-Response-Time-ms"] = f"{(time.perf_counter() - started) * 1000:.2f}"
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers.setdefault("Content-Security-Policy", "frame-ancestors 'none'")
+    if "X-API-Key" in request.headers:
+        # A shared cache does not know that this header decides who may see the answer.
+        response.headers["Cache-Control"] = "no-store"
     return response
 
 
@@ -147,6 +157,7 @@ def ready(response: Response, db: Session = Depends(get_db)) -> ReadyOut:
 ERROR_RESPONSES = {
     401: {"model": ErrorResponse, "description": "API key missing, invalid or revoked"},
     404: {"model": ErrorResponse, "description": "Not found"},
+    413: {"model": ErrorResponse, "description": "Request body too large"},
     422: {"model": ErrorResponse, "description": "Invalid parameters"},
     429: {
         "model": ErrorResponse,
@@ -168,7 +179,7 @@ app.mount(settings.assets_base_url, StaticFiles(directory=_assets_dir), name="as
 # against the same host. Guarded because slim deployments may omit the folder.
 _web_dir = Path(__file__).resolve().parent.parent / "web"
 if _web_dir.is_dir():
-    app.mount("/explorer", StaticFiles(directory=_web_dir, html=True), name="explorer")
+    app.mount("/explorer", Pages(directory=_web_dir, html=True), name="explorer")
 
 
 def run() -> None:  # pragma: no cover - convenience entrypoint

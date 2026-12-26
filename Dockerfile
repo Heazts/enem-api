@@ -18,9 +18,10 @@ RUN pip install --no-cache-dir -r requirements.txt
 COPY . .
 
 # The folders exist here because a new named volume takes its owner from the image.
+# Only data/ belongs to the user the API runs as: it has no reason to change its own code.
 RUN useradd --create-home --uid 10001 appuser \
     && mkdir -p /app/data/raw /app/data/assets /app/data/cache \
-    && chown -R appuser:appuser /app
+    && chown -R appuser:appuser /app/data
 USER appuser
 
 EXPOSE 8000

@@ -5,10 +5,14 @@ from __future__ import annotations
 import math
 import time
 from dataclasses import dataclass
+from ipaddress import IPv6Address, ip_address
 from threading import Lock
 
 from fastapi import Depends, Header, HTTPException, Query, Request, status
+from fastapi.exceptions import RequestValidationError
+from fastapi.routing import APIRoute
 from sqlalchemy.orm import Session
+from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from app.config import get_settings
 from app.database.session import get_db
@@ -88,6 +92,8 @@ def current_api_key(
     that used up its wrong guesses is refused before the key is looked at;
     otherwise the answer would still tell a right guess from a wrong one.
     """
+    # Whatever happens from here on is counted; before this, see CountedRoute.
+    request.state.reached_limiter = True
     settings = get_settings()
     if not x_api_key:
         return None
@@ -147,7 +153,7 @@ _current_window = 0
 _counts_lock = Lock()
 
 
-def _count_request(identity: str, limit: int, *, amount: int = 1) -> None:
+def _count_request(identity: str, limit: float, *, amount: int = 1) -> None:
     """Add ``amount`` requests to ``identity``, or answer 429 when it has no quota left."""
     global _current_window
     window_seconds = get_settings().rate_limit_window_seconds
@@ -171,7 +177,25 @@ def _count_request(identity: str, limit: int, *, amount: int = 1) -> None:
 
 
 def _client_address(request: Request) -> str:
-    return request.client.host if request.client else "unknown"
+    """The caller's address, or its /64 network in IPv6.
+
+    A single connection is given the whole network, 2**64 addresses, and could
+    otherwise start again with a full quota at every request.
+    """
+    host = request.client.host if request.client else "unknown"
+    try:
+        address = ip_address(host)
+    except ValueError:
+        return host
+    if address.version == 4:
+        return host
+    if address.ipv4_mapped:
+        return str(address.ipv4_mapped)
+    return str(IPv6Address(int(address) >> 64 << 64))
+
+
+def _identity(request: Request, api_key: ApiKey | None) -> str:
+    return f"key:{api_key.id}" if api_key else f"ip:{_client_address(request)}"
 
 
 def rate_limiter(request: Request, api_key: ApiKey | None = Depends(current_api_key)) -> None:
@@ -186,7 +210,34 @@ def rate_limiter(request: Request, api_key: ApiKey | None = Depends(current_api_
         return
 
     limit = api_key.rate_limit if api_key and api_key.rate_limit else settings.rate_limit_requests
-    _count_request(f"key:{api_key.id}" if api_key else f"ip:{_client_address(request)}", limit)
+    _count_request(_identity(request, api_key), limit)
+
+
+def charge_extra(request: Request, api_key: ApiKey | None, amount: int) -> None:
+    """Count a request that was already let in as ``amount`` more; the next ones pay for them."""
+    if get_settings().rate_limit_enabled:
+        _count_request(_identity(request, api_key), math.inf, amount=amount)
+
+
+class CountedRoute(APIRoute):
+    """Counts the requests that end before the limiter runs.
+
+    FastAPI reads the body ahead of every dependency, so one that is not JSON or
+    is too large would cost its sender nothing.
+    """
+
+    def get_route_handler(self):
+        handle = super().get_route_handler()
+
+        async def counted(request: Request):
+            try:
+                return await handle(request)
+            except (StarletteHTTPException, RequestValidationError):
+                if not getattr(request.state, "reached_limiter", False):
+                    rate_limiter(request, None)
+                raise
+
+        return counted
 
 
 def reset_rate_limits() -> None:

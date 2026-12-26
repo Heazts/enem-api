@@ -374,14 +374,19 @@ mesmo item aparece como nº 83 no caderno azul e nº 91 no amarelo sem ser dupli
 
 - **API keys apenas como hash.** SHA-256 com *pepper* de configuração; o texto puro é exibido uma
   única vez.
-- **Rate limiting** por chave ou IP, com limite por chave para planos distintos. Chaves erradas têm um
-  limite próprio por IP.
+- **Rate limiting** ligado por padrão, por chave ou IP (em IPv6, por rede /64), com limite por chave para
+  planos distintos. Chaves erradas têm um limite próprio por IP.
+- **Corpo de até 1 MB**, contado enquanto chega: um envio maior recebe 413 sem ocupar a memória.
 - **Endpoints administrativos exigem escopo `admin`** (`require_admin`).
 - **Validação de entrada** via Pydantic em todos os parâmetros; erros padronizados.
 - **SQL injection**: consultas exclusivamente por SQLAlchemy parametrizado.
+- **Navegador**: o explorador sai com uma `Content-Security-Policy` que só executa os scripts escritos no
+  próprio arquivo, então texto vindo dos dados não vira código. Nenhuma página abre dentro de outro site.
 - **TLS sempre verificado** na ingestão, com limite de tamanho de download e timeout. O certificado
   intermediário que o servidor do INEP deixa de enviar só é aceito se uma raiz conhecida o assinou.
-- **CORS configurável**; container roda como usuário não-root.
+- **CORS configurável**; o contêiner roda como usuário não-root, que só escreve em `data/`.
+- **Dependências**: o mínimo de cada uma em `requirements.txt` é uma versão sem falha conhecida (a exceção,
+  o Pillow, está anotada lá), e o CI roda `pip-audit`.
 
 ---
 
@@ -389,7 +394,7 @@ mesmo item aparece como nº 83 no caderno azul e nº 91 no amarelo sem ser dupli
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q          # 384 testes
+pytest -q          # 409 testes
 ruff check app importer migrations scripts tests
 alembic upgrade head && alembic check
 ```
