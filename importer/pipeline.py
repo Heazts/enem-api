@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import os
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -252,6 +253,9 @@ class ImportPipeline:
                 / kind
                 / Path(url).name
             )
+            # The names come from the catalogue, and ".." is a name too.
+            if not Path(os.path.abspath(path)).is_relative_to(os.path.abspath(self.download_dir)):
+                raise ValueError(f"{path} is outside {self.download_dir}; refused")
             data = path.read_bytes() if path.exists() else b""
             if not data.startswith(PDF_MAGIC):
                 logger.info("downloading %s", url)

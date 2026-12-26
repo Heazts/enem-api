@@ -231,6 +231,31 @@ def test_a_page_is_not_saved_as_an_exam(tmp_path, monkeypatch):
     assert [path.name for path in destination.parent.iterdir()] == ["prova.pdf"]
 
 
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("stable_key", "../../../../../elsewhere"),
+        ("application", "../../../../elsewhere"),
+        ("application", "ABSOLUTE"),
+        ("year", "../../../elsewhere"),
+    ],
+)
+def test_a_catalogued_name_cannot_lead_out_of_the_download_folder(tmp_path, monkeypatch, field, value):
+    names = {"year": 2017, "application": "regular", "stable_key": "ENEM-2017-REGULAR-D1-CD1"}
+    names[field] = value.replace("ABSOLUTE", str(tmp_path / "elsewhere"))
+    target = BookletTarget(application_label=None, day=1, booklet_number=1, color=None, label=None, **names)
+    pipeline = ImportPipeline(
+        None,
+        storage=None,
+        http_client=_client(tmp_path, monkeypatch, b"%PDF-1.4 x"),
+        download_dir=tmp_path / "project" / "data" / "raw",
+    )
+
+    with pytest.raises(ValueError, match="outside"):
+        pipeline.read_document(url="https://download.inep.gov.br/p.pdf", local_path=None, kind="prova", target=target)
+    assert not list(tmp_path.rglob("*.pdf"))
+
+
 def _certificate(name: str, key, issuer: str, issuer_key, *, ca: bool) -> x509.Certificate:
     now = dt.datetime.now(dt.timezone.utc)
     return (

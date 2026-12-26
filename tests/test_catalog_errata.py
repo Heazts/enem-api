@@ -104,6 +104,7 @@ def test_errata_file_is_not_mistaken_for_a_year(tmp_path):
     ("override", "message"),
     [
         ({"corrected_url": "https://mirror.example/GAB.pdf"}, "official INEP host"),
+        ({"corrected_url": "https://mirror.example\\@download.inep.gov.br/GAB.pdf"}, "official INEP host"),
         ({"sha256": "not-a-hash"}, "sha256"),
         ({"evidence": None}, "evidence"),
         ({"kind": "prova"}, "only gabarito"),

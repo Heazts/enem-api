@@ -18,7 +18,6 @@ import json
 import logging
 import re
 from pathlib import Path
-from urllib.parse import urlparse
 
 from importer.pipeline import BookletTarget
 
@@ -27,6 +26,9 @@ logger = logging.getLogger(__name__)
 DEFAULT_METADATA_DIR = Path("data/metadata")
 ERRATA_FILENAME = "errata.json"
 OFFICIAL_HOSTS = ("download.inep.gov.br",)
+# Compared with how the address starts, not with the host a parser finds in it:
+# for "https://other\@download.inep.gov.br/" urllib and requests find different ones.
+OFFICIAL_PREFIXES = tuple(f"https://{host}/" for host in OFFICIAL_HOSTS)
 
 
 # A link on the INEP page is written "http//download.inep.gov.br/..." - the
@@ -39,20 +41,23 @@ DOUBLED_SCHEME_RE = re.compile(r"^(https?)://(https?)//(.+)$", re.IGNORECASE)
 
 def _repair_url(url: str) -> str:
     match = DOUBLED_SCHEME_RE.match(url)
-    if not match:
-        # Three links of the page are plain http, to a host that serves https.
-        for host in OFFICIAL_HOSTS:
-            url = url.replace(f"http://{host}/", f"https://{host}/", 1)
-        return url
-    repaired = f"{match.group(2).lower()}://{match.group(3)}"
-    logger.info("repairing malformed catalogue URL %s -> %s", url, repaired)
-    return repaired
+    if match:
+        repaired = f"{match.group(2).lower()}://{match.group(3)}"
+        logger.info("repairing malformed catalogue URL %s -> %s", url, repaired)
+        url = repaired
+    # A few links of the page are plain http, to a host that serves https.
+    for host in OFFICIAL_HOSTS:
+        url = url.replace(f"http://{host}/", f"https://{host}/", 1)
+    return url
 
 
 def _first_url(files: list[dict], kind: str) -> str | None:
     for item in files:
         if item.get("kind") == kind and item.get("url"):
-            return _repair_url(item["url"])
+            url = _repair_url(item["url"])
+            if not url.startswith(OFFICIAL_PREFIXES):
+                raise ValueError(f"{kind} {url} is not on an official INEP host")
+            return url
     return None
 
 
@@ -81,7 +86,7 @@ def load_errata(metadata_dir: Path = DEFAULT_METADATA_DIR) -> list[dict]:
             raise ValueError(f"erratum for {entry.get('stable_key')} lacks {', '.join(missing)}")
         if entry["kind"] != "gabarito":
             raise ValueError(f"erratum for {entry['stable_key']}: only gabarito links can be corrected")
-        if urlparse(entry["corrected_url"]).hostname not in OFFICIAL_HOSTS:
+        if not entry["corrected_url"].startswith(OFFICIAL_PREFIXES):
             raise ValueError(
                 f"erratum for {entry['stable_key']}: {entry['corrected_url']} is not an official INEP host"
             )

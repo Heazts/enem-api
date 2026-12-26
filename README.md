@@ -384,6 +384,8 @@ mesmo item aparece como nº 83 no caderno azul e nº 91 no amarelo sem ser dupli
   próprio arquivo, então texto vindo dos dados não vira código. Nenhuma página abre dentro de outro site.
 - **TLS sempre verificado** na ingestão, com limite de tamanho de download e timeout. O certificado
   intermediário que o servidor do INEP deixa de enviar só é aceito se uma raiz conhecida o assinou.
+- **Catálogo**: a ingestão só baixa de `https://download.inep.gov.br` e só grava dentro da pasta de
+  downloads. Um arquivo de `data/metadata` alterado para apontar a outro lugar é recusado.
 - **CORS configurável**; o contêiner roda como usuário não-root, que só escreve em `data/`.
 - **Dependências**: o mínimo de cada uma em `requirements.txt` é uma versão sem falha conhecida (a exceção,
   o Pillow, está anotada lá), e o CI roda `pip-audit`.
@@ -394,7 +396,7 @@ mesmo item aparece como nº 83 no caderno azul e nº 91 no amarelo sem ser dupli
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q          # 409 testes
+pytest -q          # 419 testes
 ruff check app importer migrations scripts tests
 alembic upgrade head && alembic check
 ```
