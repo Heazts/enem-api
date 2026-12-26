@@ -94,17 +94,25 @@ Documentação interativa: <http://localhost:8000/docs> · contrato: `/openapi.j
 ### Explorador no navegador
 
 <http://localhost:8000/explorer> — página servida pela própria API (mesma origem, então
-não há CORS a configurar e as imagens das questões resolvem sozinhas). Serve para
-auditar visualmente o que foi importado:
+não há CORS a configurar e as imagens das questões resolvem sozinhas). Serve para estudar
+com as questões e para auditar visualmente o que foi importado. O visual segue o do caderno
+de prova, no tema claro ou escuro do sistema (o botão no topo troca).
 
-- filtra por ano, área, idioma, dia, número, presença de imagem e busca no enunciado;
-- mostra o enunciado, as figuras, as alternativas (inclusive as que são desenhos) e a
-  procedência completa — PDF oficial, página, SHA-256 e em quais cadernos a questão aparece;
-- `incluir não publicadas` traz as questões em `needs_review`, que é onde se enxergam
-  as falhas de extração;
+- **Questões** filtra por área, ano, aplicação, dia, idioma, prova, caderno, número e
+  presença de figura, e busca no texto. Acima da lista fica a chamada equivalente à API. Os
+  filtros de disciplina, tema, habilidade e dificuldade só aparecem quando a base tem essas
+  classificações;
+- o filete ao lado do número tem a cor do caderno, e a linha abaixo diz qual é o número da
+  questão em cada caderno;
+- **Fonte** mostra a procedência completa: PDF oficial, página, SHA-256 e em quais cadernos
+  a questão aparece;
+- **Incluir não publicadas**, em "Revisão dos dados", traz as questões em `needs_review`,
+  que é onde se enxergam as falhas de extração;
 - o gabarito **não** vem na listagem: só é buscado numa segunda requisição a
-  `?include_answer=true`, quando você clica em "ver gabarito";
-- a aba **Requisições** registra cada chamada com status e tempo, e mostra o JSON cru.
+  `?include_answer=true`, quando você clica em "Responder" ou "Ver gabarito";
+- **Simulado** sorteia até 90 questões, acompanha o que você marca num cartão-resposta e
+  corrige com os gabaritos oficiais;
+- **Requisições** registra cada chamada com status e tempo, e mostra o JSON cru.
 
 O código está em [`web/index.html`](web/index.html) — um arquivo, sem build nem dependências.
 
@@ -381,7 +389,7 @@ mesmo item aparece como nº 83 no caderno azul e nº 91 no amarelo sem ser dupli
 
 ```bash
 pip install -r requirements-dev.txt
-pytest -q          # 383 testes
+pytest -q          # 384 testes
 ruff check app importer migrations scripts tests
 alembic upgrade head && alembic check
 ```

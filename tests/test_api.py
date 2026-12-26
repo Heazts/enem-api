@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 import uuid
 
 
@@ -501,6 +502,17 @@ def test_explorer_is_served_from_the_api_itself(client):
     # Keep the API path relative to the configured same-origin base URL.
     assert 'const V1 = "/api/v1";' in response.text
     assert "location.origin" in response.text
+
+
+def test_explorer_filters_are_parameters_the_api_knows(client):
+    """The page sends each field under its own name, and the API ignores a name it does not know."""
+    page = client.get("/explorer/").text
+    filters = page[page.index('id="view-questoes"') : page.index('id="view-simulado"')]
+    names = set(re.findall(r'\bname="(\w+)"', filters))
+    parameters = client.get("/openapi.json").json()["paths"]["/api/v1/questions"]["get"]["parameters"]
+
+    assert {"search", "area", "year", "booklet"} <= names
+    assert names <= {parameter["name"] for parameter in parameters}
 
 
 def test_cancelled_question_never_returns_a_correct_answer(client, seeded, clean_db):
